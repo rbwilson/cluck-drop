@@ -64,6 +64,9 @@ button:disabled{opacity:.6}
 #tbtns button{padding:0;font-size:22px;min-height:0;border-radius:50%}
 #bEgg{grid-row:1/3;grid-column:2;border-radius:50% 50% 50% 50%/58% 58% 42% 42%!important;font-size:24px!important}
 #pauseBtn{position:absolute;left:14px;top:96px;width:52px;height:52px;min-height:0;padding:0;font-size:22px;border-radius:14px;pointer-events:auto;background:var(--cream)}
+#musicBtn{position:absolute;left:14px;top:160px;width:52px;height:52px;min-height:0;padding:0;font-size:24px;border-radius:14px;pointer-events:auto;background:var(--cream)}
+#musicBtn.off{opacity:.55;text-decoration:line-through}
+.musicToggle{font-size:17px;padding:4px 16px;min-height:40px;background:#fff;box-shadow:0 4px 0 var(--ink);margin-top:12px}
 #pause{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(36,22,12,.5)}
 #pause.on{display:flex}
 #pause .card{max-width:420px;padding:24px 26px 20px}
@@ -85,6 +88,7 @@ button:disabled{opacity:.6}
 <div id="hud">
   <div id="score" class="big ol">0</div>
   <button id="pauseBtn" class="big" aria-label="Pause">II</button>
+  <button id="musicBtn" class="big" aria-label="Music on or off" aria-pressed="true">♪</button>
   <div id="combo" class="big ol"></div>
   <div id="wave" class="big ol">Wave 1 · 8 left</div>
   <div id="right"><canvas id="radar" width="256" height="256"></canvas><div id="wind" class="big ol"><svg viewBox="0 0 40 40" aria-hidden="true"><path id="windArrow" d="M20 3 L33 21 H24 V37 H16 V21 H7 Z" fill="#fff" stroke="#24160c" stroke-width="3" stroke-linejoin="round"/></svg><span id="windTxt">Calm</span></div></div>
@@ -100,6 +104,7 @@ button:disabled{opacity:.6}
       <button id="resume">Resume</button>
       <button id="toMenu" class="alt">Main menu</button>
     </div>
+    <button class="musicToggle" aria-pressed="true">Music: On</button>
     <p class="note"><span class="kb"><kbd>Esc</kbd> or <kbd>P</kbd> to resume<br></span>Main menu ends this run</p>
   </div>
 </div>
@@ -114,13 +119,15 @@ button:disabled{opacity:.6}
       <span><kbd>Space</kbd></span><span>Drop an egg</span>
       <span><kbd>L</kbd></span><span>Land / take off</span>
       <span><kbd>Esc</kbd></span><span>Pause</span>
+      <span><kbd>M</kbd></span><span>Music on / off</span>
     </div>
     <div id="pick" role="radiogroup" aria-label="Choose your flyer">
       <button class="who" role="radio" aria-checked="true" data-c="classic">Cluck</button>
       <button class="who" role="radio" aria-checked="false" data-c="silkie">Midnight</button>
     </div>
     <p id="whoNote">A white hen in a leather aviator cap.</p>
-    <button id="start" disabled>Loading…</button>
+    <button id="start" disabled>Loading…</button><br>
+    <button class="musicToggle" aria-pressed="true">Music: On</button>
     <p id="note"><kbd>←</kbd> <kbd>→</kbd> pick a flyer here. <kbd>Q</kbd> <kbd>E</kbd> also climb and descend. <kbd>G</kbd> switches the retro low resolution on and off.</p>
   </div>
 </div>
@@ -958,6 +965,33 @@ function boom(vol = .35) {
 }
 const ding = big => { tone(660, 660, .12, 'triangle', .14); tone(990, 990, .16, 'triangle', .14, .08); if (big) tone(1320, 1320, .25, 'triangle', .14, .16); };
 
+// ------------------------------------------------------------ music
+const music = new Audio('music.mp3');
+music.loop = true; music.volume = .4; music.preload = 'auto';
+let musicOn = true;
+try { musicOn = localStorage.getItem('cluckdrop-music') !== 'off'; } catch (e) {}
+// browsers only allow sound after a tap or key press, so this runs from input handlers
+function playMusic() {
+  if (musicOn && !paused && music.paused) { const p = music.play(); if (p && p.catch) p.catch(() => {}); }
+  if ((!musicOn || paused) && !music.paused) music.pause();
+}
+function setMusic(on) {
+  musicOn = on;
+  try { localStorage.setItem('cluckdrop-music', on ? 'on' : 'off'); } catch (e) {}
+  musicLabels();
+  playMusic();
+}
+function musicLabels() {
+  const on = musicOn;
+  $('musicBtn').classList.toggle('off', !on);
+  $('musicBtn').setAttribute('aria-pressed', on);
+  document.querySelectorAll('.musicToggle').forEach(b => { b.textContent = 'Music: ' + (on ? 'On' : 'Off'); b.setAttribute('aria-pressed', on); });
+}
+$('musicBtn').addEventListener('click', () => setMusic(!musicOn));
+document.querySelectorAll('.musicToggle').forEach(b => b.addEventListener('click', () => setMusic(!musicOn)));
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, playMusic);
+musicLabels();
+
 // ------------------------------------------------------------ state
 const pos = V(0, 18, -120), vel = V(), F = V(0, 0, 1), R = V(-1, 0, 0);
 let heading = 0, pitch = 0, roll = 0, state = 'loading', score = 0, combo = 1, wave = 1, cooldown = 0, nextGolden = false, shake = 0, clock = 0;
@@ -1413,6 +1447,7 @@ function setPaused(on) {
     $('resume').focus();
     if (ac && ac.suspend) ac.suspend();
   } else if (ac && ac.resume) ac.resume();
+  playMusic();
 }
 function resetMode() {
   mode = 'fly'; modeT = 0; walkSpd = 0; gait = 0; flapT = 0;
@@ -1476,6 +1511,7 @@ addEventListener('keydown', e => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'PageUp', 'PageDown'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
   if ((e.code === 'Escape' || e.code === 'KeyP') && state === 'play') { setPaused(!paused); return; }
+  if (e.code === 'KeyM') { setMusic(!musicOn); return; }
   if (paused) return;
   keys[e.code] = true;
   if (e.code === 'Space') dropEgg();

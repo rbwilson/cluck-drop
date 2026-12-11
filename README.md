@@ -14,6 +14,7 @@ An N64-style 3D browser game. Fly a quadcopter with a chicken strapped underneat
 | Space | Drop an egg (on foot: flap and cluck) |
 | L | Land / take off |
 | Esc or P | Pause (resume or quit to the main menu) |
+| M | Music on / off (also the ♪ button and the switch on the menu and pause screen) |
 | G | Retro low resolution on / off |
 
 On the main menu, ← → pick your flyer:
@@ -51,6 +52,7 @@ Your chicken lives on a farm, marked with a house on the radar. You start the ga
 - `index.html`: the whole game (Three.js, loaded from a CDN).
 - `chicken_copter.js`, `chicken_silkie.js`: the two player models (Cluck and Midnight), binary glTF encoded as base64 so the game also works when `index.html` is opened straight from disk.
 - `chicken_copter.glb`, `chicken_silkie.glb`: the same models as plain glTF files.
+- `music.mp3`: the background music ("Secrets of the World", a mysterious fantasy adventure loop).
 - `chicken_copter.py`: the Blender script that builds the models. Run it in Blender's Scripting tab. Set `CHARACTER` at the top to `"classic"` or `"silkie"`.
 
 ## Run it locally
