@@ -2,7 +2,7 @@
 
 An N64-style 3D browser game. Fly a quadcopter with a chicken strapped underneath, and drop egg bombs on bullseye targets across a low-poly landscape of hills, mesas and a lake.
 
-**Play it:** https://rbwilson.github.io/cluck-drop/
+**Play it:** https://cluck-drop.vercel.app/ (or https://rbwilson.github.io/cluck-drop/)
 
 ## How to play
 
@@ -18,7 +18,7 @@ An N64-style 3D browser game. Fly a quadcopter with a chicken strapped underneat
 
 On the main menu, ← → pick your flyer:
 
-- **Captain Cluck**: a white hen in an aviator cap and goggles.
+- **Cluck**: a white hen in an aviator cap and goggles.
 - **Midnight**: a fluffy black silkie with a pom-pom crest and a red scarf.
 
 On a phone or tablet, use the on-screen stick and the climb, descend and EGG buttons, the LAND / FLY button, and the II button to pause. The game also pauses when you switch tabs.
@@ -41,7 +41,7 @@ Your chicken lives on a farm, marked with a house on the radar. You start the ga
 ## Files
 
 - `index.html`: the whole game (Three.js, loaded from a CDN).
-- `chicken_copter.js`, `chicken_silkie.js`: the two player models (Captain Cluck and Midnight), binary glTF encoded as base64 so the game also works when `index.html` is opened straight from disk.
+- `chicken_copter.js`, `chicken_silkie.js`: the two player models (Cluck and Midnight), binary glTF encoded as base64 so the game also works when `index.html` is opened straight from disk.
 - `chicken_copter.glb`, `chicken_silkie.glb`: the same models as plain glTF files.
 - `chicken_copter.py`: the Blender script that builds the models. Run it in Blender's Scripting tab. Set `CHARACTER` at the top to `"classic"` or `"silkie"`.
 
