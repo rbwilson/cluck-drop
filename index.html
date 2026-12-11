@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Cluck drop</title>
 <meta name="claude:search" content="A 3D browser game in N64 style: fly a quadcopter with a chicken in an aviator cap strapped underneath over a low-poly landscape of green hills, mesas and a lake, and drop egg bombs onto bullseye targets. Clear every target to start the next wave. Land at the farm, fold the copter into a backpack and walk around the chicken coop and barn. Arcade flight, bombing-run style game with keyboard and touch controls.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -154,12 +154,16 @@ const HORIZON = new THREE.Color(0xc4ecff);
 scene.background = HORIZON;
 scene.fog = new THREE.Fog(HORIZON, 120, 420);
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 1000);
-let retro = true;
+let retro = true, camNear = 1;
 function resize() {
   const pr = retro ? Math.min(1, 360 / innerHeight) : Math.min(devicePixelRatio, 2);
   renderer.setPixelRatio(pr);
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
+  // keep at least ~72° of side-to-side view so tall phone screens don't look zoomed in
+  const wide = 2 * Math.atan(Math.tan(36 * Math.PI / 180) / camera.aspect) * 180 / Math.PI;
+  camera.fov = clamp(wide, 62, 86);
+  camNear = clamp(camera.aspect, .75, 1);  // tall screens: bring the camera in a little
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
@@ -1079,7 +1083,7 @@ function frame(now) {
   // camera
   if (state === 'menu' || state === 'loading') {
     const a = clock * .15;
-    camPos.set(pos.x + Math.sin(a) * 13, pos.y + 3.5, pos.z + Math.cos(a) * 13);
+    camPos.set(pos.x + Math.sin(a) * 13 * camNear, pos.y + 3.5, pos.z + Math.cos(a) * 13 * camNear);
     camera.position.copy(camPos); look.set(pos.x, pos.y - .5, pos.z);
   } else if (onFoot()) {
     // on foot: a closer camera; inside a building it looks down from just under the missing roof
@@ -1098,7 +1102,7 @@ function frame(now) {
     camera.position.copy(camPos);
     look.lerp(lk, 1 - Math.exp(-8 * dt));
   } else {
-    const want = V(pos.x - F.x * 15, pos.y + 7, pos.z - F.z * 15);
+    const want = V(pos.x - F.x * 15 * camNear, pos.y + 7 * camNear, pos.z - F.z * 15 * camNear);
     camPos.lerp(want, 1 - Math.exp(-4 * dt));
     const cg = height(camPos.x, camPos.z) + 3; if (camPos.y < cg) camPos.y = cg;
     camera.position.copy(camPos);
