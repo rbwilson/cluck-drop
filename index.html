@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cluck drop</title>
-<meta name="claude:search" content="A 3D browser game in N64 style: fly a quadcopter with a chicken in an aviator cap strapped underneath over a low-poly landscape of green hills, mesas and a lake, and drop egg bombs onto bullseye targets. Clear every target to start the next wave. Arcade flight, bombing-run style game with keyboard and touch controls.">
+<meta name="claude:search" content="A 3D browser game in N64 style: fly a quadcopter with a chicken in an aviator cap strapped underneath over a low-poly landscape of green hills, mesas and a lake, and drop egg bombs onto bullseye targets. Clear every target to start the next wave. Land at the farm, fold the copter into a backpack and walk around the chicken coop and barn. Arcade flight, bombing-run style game with keyboard and touch controls.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800&display=swap" rel="stylesheet">
@@ -25,6 +25,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#7fd0ff;color:var(--in
 #wind svg{width:34px;height:34px;flex:none}
 #radar{width:128px;height:128px;border-radius:50%;border:4px solid var(--ink);background:rgba(36,22,12,.35)}
 #alt{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);font-size:22px;white-space:nowrap}
+#hint{position:absolute;left:50%;bottom:54px;transform:translateX(-50%);background:rgba(255,248,232,.92);border:3px solid var(--ink);border-radius:12px;padding:3px 12px;font-weight:800;font-size:14px;white-space:nowrap}
+#hint:empty{display:none}
 #pops{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .pop{position:absolute;transform:translate(-50%,-50%);font-size:30px;animation:pop 1.2s ease-out forwards;white-space:nowrap}
 .pop.small{font-size:22px}
@@ -74,7 +76,8 @@ button:disabled{opacity:.6}
 #pause .alt{background:#fff}
 #pause .note{margin:24px 0 0;padding-top:14px;border-top:2px dashed rgba(36,22,12,.25);line-height:1.9}
 @media(max-width:380px){#pause .row{grid-template-columns:1fr}}
-@media(pointer:coarse){#alt{bottom:auto;top:64px;font-size:18px}#radar{width:104px;height:104px}}
+#bLand{position:absolute;right:18px;bottom:calc(172px + env(safe-area-inset-bottom));pointer-events:auto;font-size:20px;padding:4px 18px;min-height:48px}
+@media(pointer:coarse){#alt{bottom:auto;top:64px;font-size:18px}#radar{width:104px;height:104px}#hint{display:none}}
 @media(prefers-reduced-motion:reduce){.pop{animation-duration:.01s}}
 </style>
 </head>
@@ -86,6 +89,7 @@ button:disabled{opacity:.6}
   <div id="wave" class="big ol">Wave 1 · 8 left</div>
   <div id="right"><canvas id="radar" width="256" height="256"></canvas><div id="wind" class="big ol"><svg viewBox="0 0 40 40" aria-hidden="true"><path id="windArrow" d="M20 3 L33 21 H24 V37 H16 V21 H7 Z" fill="#fff" stroke="#24160c" stroke-width="3" stroke-linejoin="round"/></svg><span id="windTxt">Calm</span></div></div>
   <div id="alt" class="big ol">Height 16 m</div>
+  <div id="hint"></div>
 </div>
 <div id="pops"></div>
 <div id="pause" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
@@ -102,12 +106,13 @@ button:disabled{opacity:.6}
 <div id="menu">
   <h1 id="title" class="big ol">Cluck Drop<span>egg bombs away</span></h1>
   <div class="card">
-    <p>Drop egg bombs on every bullseye. Hit the middle and keep hitting for a combo. Tractors tow bonus targets worth double, and wind pushes your eggs.</p>
+    <p>Drop egg bombs on every bullseye. Hit the middle and keep hitting for a combo. Tractors tow bonus targets worth double, and wind pushes your eggs. Land at the farm to walk around your coop and barn.</p>
     <div class="keys">
       <span><kbd>↑</kbd> <kbd>↓</kbd></span><span>Fly forward / back</span>
       <span><kbd>←</kbd> <kbd>→</kbd></span><span>Turn left / right</span>
       <span><kbd>W</kbd> <kbd>S</kbd></span><span>Climb / descend</span>
       <span><kbd>Space</kbd></span><span>Drop an egg</span>
+      <span><kbd>L</kbd></span><span>Land / take off</span>
       <span><kbd>Esc</kbd></span><span>Pause</span>
     </div>
     <div id="pick" role="radiogroup" aria-label="Choose your flyer">
@@ -120,6 +125,7 @@ button:disabled{opacity:.6}
   </div>
 </div>
 <div id="touch">
+  <button id="bLand" class="big">LAND</button>
   <div id="stick"><div id="knob"></div></div>
   <div id="tbtns">
     <button id="bUp" class="big" aria-label="Climb">▲</button>
@@ -187,7 +193,8 @@ const MESAS = [
 const LAKE = { x: -70, z: 45, r: 38 };
 const PATHS = [{ x: 60, z: -30, r: 36, dir: 1 }, { x: -20, z: -140, r: 35, dir: -1 }];
 const onPath = (x, z, pad) => PATHS.some(p => Math.abs(Math.hypot(x - p.x, z - p.z) - p.r) < pad);
-function height(x, z) {
+const FARM = { x: 100, z: -112, r: 30 };  // the chicken's home: coop, barn and landing pad
+function baseHeight(x, z) {
   let h = 4 * Math.sin(x * 0.021) * Math.cos(z * 0.018) + 2.5 * Math.sin((x + z) * 0.037) + 1.5 * Math.cos(x * 0.06 - z * 0.04);
   for (const m of MESAS) { const d = Math.hypot(x - m.x, z - m.z); h += m.h * smooth(m.r + 5, m.r, d); }
   const dl = Math.hypot(x - LAKE.x, z - LAKE.z);
@@ -196,7 +203,13 @@ function height(x, z) {
   h += 45 * smooth(230, 330, r);  // ring of big hills hems the play area in
   return h;
 }
+const FARM_H = Math.max(baseHeight(FARM.x, FARM.z), 1.5);
+function height(x, z) {
+  const h = baseHeight(x, z);
+  return h + (FARM_H - h) * smooth(FARM.r + 16, FARM.r, Math.hypot(x - FARM.x, z - FARM.z));
+}
 const WATER_Y = -3;
+const isWater = (x, z) => height(x, z) < WATER_Y + .3 && Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 16;
 
 function grassTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
@@ -217,13 +230,14 @@ function grassTexture() {
   for (let i = 0; i < p.count; i++) p.setY(i, height(p.getX(i), p.getZ(i)));
   g.computeVertexNormals();
   const n = g.attributes.normal, cols = [], uv = g.attributes.uv;
-  const grassA = new THREE.Color(0x4aa82c), grassB = new THREE.Color(0x7cc83a), dirt = new THREE.Color(0xa8693a), sand = new THREE.Color(0xf0d98a);
+  const grassA = new THREE.Color(0x4aa82c), grassB = new THREE.Color(0x7cc83a), dirt = new THREE.Color(0xa8693a), sand = new THREE.Color(0xf0d98a), yard = new THREE.Color(0xb08a52);
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i), slope = 1 - n.getY(i);
     const c = grassA.clone().lerp(grassB, clamp((y + 2) / 14, 0, 1));
     const nearLake = Math.hypot(p.getX(i) - LAKE.x, p.getZ(i) - LAKE.z) < LAKE.r + 20;
     if (nearLake && y < WATER_Y + 1.6) c.lerp(sand, smooth(WATER_Y + 1.6, WATER_Y + 0.4, y));
     c.lerp(dirt, smooth(0.16, 0.3, slope));
+    c.lerp(yard, .75 * smooth(20, 12, Math.hypot(p.getX(i) - FARM.x, p.getZ(i) - FARM.z)));
     cols.push(c.r, c.g, c.b);
     uv.setXY(i, p.getX(i) / 8, p.getZ(i) / 8);
   }
@@ -236,18 +250,22 @@ function grassTexture() {
 
 // ------------------------------------------------------------ scenery
 const blockers = [];  // {x,z,r} places a target must avoid
+const posts = [];     // {x,z,r} round things a walking chicken bumps into
+const walls = [];     // {x0,x1,z0,z1} boxes a walking chicken bumps into
+blockers.push({ x: FARM.x, z: FARM.z, r: FARM.r + 4 });
 const steep = (x, z) => Math.abs(height(x + 2, z) - height(x - 2, z)) + Math.abs(height(x, z + 2) - height(x, z - 2)) > 3;
 const trunkG = new THREE.CylinderGeometry(0.35, 0.5, 3, 6), ballG = new THREE.IcosahedronGeometry(2.6, 0), pineG = new THREE.ConeGeometry(2.4, 6.5, 6);
 const trunkM = flat(0x8a5a2b), leafMs = [flat(0x2fa83a), flat(0x45bf3a), flat(0x239447)];
 for (let i = 0, n = 0; i < 900 && n < 170; i++) {
   const x = rand(-220, 220), z = rand(-220, 220), y = height(x, z);
-  if (Math.hypot(x, z) < 22 || y < WATER_Y + 1.5 || steep(x, z) || onPath(x, z, 7)) continue;
+  if (Math.hypot(x, z) < 22 || Math.hypot(x - FARM.x, z - FARM.z) < FARM.r + 8 || y < WATER_Y + 1.5 || steep(x, z) || onPath(x, z, 7)) continue;
   n++;
   mk(trunkG, trunkM, x, y + 1.4, z);
   const big = rand(.8, 1.4);
   const top = Math.random() < .6 ? mk(ballG, leafMs[n % 3], x, y + 4.6 * big, z) : mk(pineG, leafMs[n % 3], x, y + 5 * big, z);
   top.scale.setScalar(big);
   blockers.push({ x, z, r: 4 });
+  posts.push({ x, z, r: .8 });
 }
 // windmill with turning sails
 const sails = new THREE.Group();
@@ -259,6 +277,7 @@ const sails = new THREE.Group();
   scene.add(sails);
   for (let k = 0; k < 4; k++) { const s = mk(new THREE.BoxGeometry(1.4, 8, .2), flat(0xfff8e8), 0, 0, 0, sails); s.position.set(0, 4, 0); const piv = new THREE.Group(); piv.rotation.z = k * Math.PI / 2; piv.add(s); sails.add(piv); }
   blockers.push({ x, z, r: 9 });
+  posts.push({ x, z, r: 3.2 });
 }
 // cottage
 {
@@ -268,7 +287,144 @@ const sails = new THREE.Group();
   roof.rotation.x = -Math.PI / 2;  // three-sided cylinder on its side: a gable roof
   mk(new THREE.BoxGeometry(2, 3.4, .3), flat(0x7a4a24), x, y + 1.7, z - 4.1);
   blockers.push({ x, z, r: 10 });
+  walls.push({ x0: x - 4.5, x1: x + 4.5, z0: z - 4, z1: z + 4 });
 }
+// ------------------------------------------------------------ farm: coop (home), barn and landing pad
+const buildings = [];  // walk-in buildings: footprint, roof, name
+function labelTexture(text, bg, fg, w = 256, h = 96) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+  x.fillStyle = bg; x.fillRect(0, 0, w, h);
+  x.strokeStyle = fg; x.lineWidth = 8; x.strokeRect(6, 6, w - 12, h - 12);
+  x.fillStyle = fg; x.font = `bold ${Math.round(h * .5)}px 'Lilita One', Impact, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(text, w / 2, h / 2 + 3);
+  const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; return t;
+}
+// a box that also blocks walking
+function solid(geo, mat, x, y, z, parent) {
+  const m = mk(geo, mat, x, y, z, parent);
+  const p = geo.parameters;
+  walls.push({ x0: x - p.width / 2, x1: x + p.width / 2, z0: z - p.depth / 2, z1: z + p.depth / 2 });
+  return m;
+}
+// four walls with a doorway in one of them, a floor and a gable roof that hides when you go inside
+function building(o) {
+  const { name, x, z, w, d, h } = o, y = FARM_H, t = .3;
+  const g = new THREE.Group(); scene.add(g);
+  for (const side of ['+x', '-x', '+z', '-z']) {
+    const alongX = side[1] === 'z';
+    const len = (alongX ? w : d) + t;
+    const cx = side === '+x' ? x + w / 2 : side === '-x' ? x - w / 2 : x;
+    const cz = side === '+z' ? z + d / 2 : side === '-z' ? z - d / 2 : z;
+    const box = (ox, oz, l, y0, y1, block) => {
+      const geo = alongX ? new THREE.BoxGeometry(l, y1 - y0, t) : new THREE.BoxGeometry(t, y1 - y0, l);
+      (block ? solid : mk)(geo, o.wall, cx + (alongX ? ox : 0), y + (y0 + y1) / 2, cz + (alongX ? 0 : oz), g);
+    };
+    if (o.door.side !== side) { box(0, 0, len, 0, h, true); continue; }
+    const dw = o.door.w, piece = (len - dw) / 2, off = (dw + piece) / 2;
+    box(-off, -off, piece, 0, h, true); box(off, off, piece, 0, h, true);
+    box(0, 0, dw, o.door.h, h, false);
+  }
+  mk(new THREE.PlaneGeometry(w, d), o.floor, x, y + .04, z, g).rotation.x = -Math.PI / 2;
+  const half = w / 2 + .6, r = half / .866;
+  const roof = mk(new THREE.CylinderGeometry(r, r, d + 1.2, 3), o.roof, x, y + h + r * .3, z);
+  roof.rotation.x = -Math.PI / 2; roof.scale.z = .6;
+  const b = { name, x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, cx: x, half, roof, eave: y + h, top: y + h + r * .9, g };
+  buildings.push(b);
+  return b;
+}
+const insideOf = (b, x, z, pad = 0) => x > b.x0 - pad && x < b.x1 + pad && z > b.z0 - pad && z < b.z1 + pad;
+const buildingAt = (x, z, pad = 0) => buildings.find(b => insideOf(b, x, z, pad));
+// top of a roof (or -inf), for eggs and for flying over
+function roofY(x, z) {
+  let y = -1e9;
+  for (const b of buildings) if (insideOf(b, x, z, .6)) y = Math.max(y, b.top - (b.top - b.eave) * Math.min(1, Math.abs(x - b.cx) / b.half));
+  return y;
+}
+const nests = [];
+{
+  const y = FARM_H, wood = flat(0x9a6a3a), straw = flat(0xe8c75a), white = flat(0xfffaf0), cream = flat(0xfff0c8);
+  // landing pad
+  mk(new THREE.CylinderGeometry(3.6, 3.9, .3, 16), wood, FARM.x, y + .15, FARM.z);
+  mk(new THREE.CylinderGeometry(3.0, 3.0, .05, 16), cream, FARM.x, y + .32, FARM.z);
+  const egg = mk(new THREE.CircleGeometry(1.2, 16), flat(0xffc21a), FARM.x, y + .36, FARM.z); egg.rotation.x = -Math.PI / 2; egg.scale.set(.8, 1.05, 1);
+
+  // ---- the coop: the chicken's house
+  const cx = FARM.x - 13, cz = FARM.z;
+  building({ name: 'Home', x: cx, z: cz, w: 8, d: 9, h: 3.8, door: { side: '+x', w: 2.6, h: 3.0 },
+    wall: flat(0xf4e6c8), floor: flat(0xe3c35c), roof: flat(0xd8382b) });
+  // sign over the door
+  const sign = mk(new THREE.PlaneGeometry(2.6, 1), new THREE.MeshBasicMaterial({ map: labelTexture('HOME', '#7a4a24', '#ffe9a8') }), cx + 4.17, y + 3.45, cz);
+  sign.rotation.y = Math.PI / 2;
+  // windows on the long walls
+  for (const s of [1, -1]) {
+    mk(new THREE.BoxGeometry(1.4, 1.1, .36), flat(0x9fe2ff), cx + 1.2, y + 2.1, cz + s * 4.5);
+    mk(new THREE.BoxGeometry(1.6, .14, .4), white, cx + 1.2, y + 2.7, cz + s * 4.5);
+    mk(new THREE.BoxGeometry(1.6, .14, .4), white, cx + 1.2, y + 1.5, cz + s * 4.5);
+  }
+  // nest boxes along the back wall, with eggs in the straw
+  for (const nz of [-2.8, -1.2]) {
+    solid(new THREE.BoxGeometry(1.3, .9, 1.4), wood, cx - 3.25, y + .45, cz + nz);
+    mk(new THREE.BoxGeometry(1.1, .2, 1.2), straw, cx - 3.25, y + .95, cz + nz);
+    const e = mk(eggG2(), white, cx - 3.15, y + 1.15, cz + nz); e.rotation.z = .4;
+    nests.push({ x: cx - 3.25, z: cz + nz, egg: e, t: 0 });
+  }
+  // a cosy round bed with a pillow, a rug and a picture of an egg
+  const bed = mk(new THREE.CylinderGeometry(1.1, 1.2, .4, 14), flat(0xf28b9a), cx - 2.4, y + .2, cz + 3);
+  posts.push({ x: cx - 2.4, z: cz + 3, r: 1.2 });
+  mk(new THREE.TorusGeometry(1.05, .22, 6, 14), flat(0xe0607a), cx - 2.4, y + .45, cz + 3).rotation.x = Math.PI / 2;
+  mk(new THREE.BoxGeometry(.8, .25, .5), white, cx - 2.6, y + .55, cz + 3.5);
+  mk(new THREE.CircleGeometry(1.7, 14), flat(0x4b7bd1), cx + .6, y + .06, cz + .4).rotation.x = -Math.PI / 2;
+  mk(new THREE.CircleGeometry(1.2, 14), flat(0x7ea6f0), cx + .6, y + .07, cz + .4).rotation.x = -Math.PI / 2;
+  const pic = mk(new THREE.PlaneGeometry(1.4, 1), new THREE.MeshBasicMaterial({ map: labelTexture('🥚', '#bfe6ff', '#7a4a24', 140, 100) }), cx - 2.4, y + 2.4, cz + 4.33);
+  pic.rotation.y = Math.PI;
+  // perch along the front wall
+  for (const px of [-1, 2.4]) solid(new THREE.BoxGeometry(.25, 1.6, .25), wood, cx + px, y + .8, cz - 3.9);
+  mk(new THREE.CylinderGeometry(.12, .12, 3.6, 6), wood, cx + .7, y + 1.6, cz - 3.9).rotation.z = Math.PI / 2;
+  // lantern
+  mk(new THREE.BoxGeometry(.35, .5, .35), flat(0xffd34d, { emissive: 0xb07a00 }), cx - 3.75, y + 2.7, cz + .2);
+
+  // ---- the barn
+  const bx = FARM.x + 15, bz = FARM.z, red = flat(0xb8322a);
+  building({ name: 'Barn', x: bx, z: bz, w: 13, d: 15, h: 6.5, door: { side: '-x', w: 5, h: 5.2 },
+    wall: red, floor: flat(0xcfa95a), roof: flat(0x7d848c) });
+  for (const [ox, oz] of [[-6.5, -7.5], [-6.5, 7.5], [6.5, -7.5], [6.5, 7.5]]) mk(new THREE.BoxGeometry(.4, 6.5, .4), white, bx + ox, y + 3.25, bz + oz);
+  for (const s of [1, -1]) {
+    mk(new THREE.BoxGeometry(.4, 5.2, .3), white, bx - 6.7, y + 2.6, bz + s * 2.55);
+    // big doors swung open against the wall, with a white X
+    const door = new THREE.Group(); door.position.set(bx - 6.85, y + 2.6, bz + s * 3.9); scene.add(door);
+    mk(new THREE.BoxGeometry(.15, 5.2, 2.6), red, 0, 0, 0, door);
+    for (const a of [1, -1]) mk(new THREE.BoxGeometry(.18, 5.6, .22), white, 0, 0, 0, door).rotation.x = a * .46;
+    walls.push({ x0: bx - 7, x1: bx - 6.65, z0: bz + s * 3.9 - 1.3, z1: bz + s * 3.9 + 1.3 });
+  }
+  mk(new THREE.BoxGeometry(.4, .3, 5.4), white, bx - 6.7, y + 5.3, bz);
+  const bsign = mk(new THREE.PlaneGeometry(3.2, 1.1), new THREE.MeshBasicMaterial({ map: labelTexture('BARN', '#fff8e8', '#b8322a') }), bx - 6.67, y + 5.95, bz);
+  bsign.rotation.y = -Math.PI / 2;
+  // hay bales stacked along the back wall
+  const hay = flat(0xe2c15a);
+  for (let k = -3; k <= 3; k++) {
+    mk(new THREE.BoxGeometry(1.1, 1, 1.6), hay, bx + 5.75, y + .5, bz + k * 1.75);
+    if (Math.abs(k) !== 1) mk(new THREE.BoxGeometry(1.1, 1, 1.6), hay, bx + 5.75, y + 1.5, bz + k * 1.75 + .3);
+  }
+  mk(new THREE.BoxGeometry(1.1, 1, 1.6), hay, bx + 5.75, y + 2.5, bz - 3.2);
+  walls.push({ x0: bx + 5.2, x1: bx + 6.5, z0: bz - 6.3, z1: bz + 6.3 });
+  mk(new THREE.ConeGeometry(1.6, 1.4, 7), hay, bx + 1.5, y + .7, bz - 4.5);
+  posts.push({ x: bx + 1.5, z: bz - 4.5, r: 1.4 });
+  // stalls along the far wall
+  for (const sx of [-2.2, 1.8]) solid(new THREE.BoxGeometry(.2, 1.4, 3.2), wood, bx + sx, y + .7, bz + 5.9);
+  mk(new THREE.BoxGeometry(3.8, .18, .15), wood, bx - .2, y + 1.2, bz + 4.4);
+  // water trough
+  solid(new THREE.BoxGeometry(2.6, .7, 1), flat(0x6f7a86), bx - 3.4, y + .35, bz - 6.6);
+  mk(new THREE.BoxGeometry(2.3, .05, .75), flat(0x2f9df0), bx - 3.4, y + .68, bz - 6.6);
+  mk(new THREE.BoxGeometry(.35, .5, .35), flat(0xffd34d, { emissive: 0xb07a00 }), bx + 6.25, y + 4.2, bz + 3.5);
+
+  // yard: a few bales and a mailbox
+  for (const [hx, hz, ry] of [[FARM.x - 3, FARM.z + 9, .3], [FARM.x - 1.2, FARM.z + 9.8, -.2]]) { solid(new THREE.BoxGeometry(1.6, 1, 1.1), hay, hx, y + .5, hz).rotation.y = ry; }
+  mk(new THREE.BoxGeometry(.15, 1.2, .15), wood, FARM.x - 6, y + .6, FARM.z - 10);
+  mk(new THREE.BoxGeometry(.9, .55, .5), flat(0x3d8bd9), FARM.x - 6, y + 1.45, FARM.z - 10);
+  posts.push({ x: FARM.x - 6, z: FARM.z - 10, r: .5 });
+}
+function eggG2() { const g = new THREE.SphereGeometry(.2, 8, 6); g.scale(1, 1.3, 1); return g; }
+
 // clouds
 const clouds = [];
 for (let i = 0; i < 22; i++) {
@@ -305,6 +461,23 @@ function addModel(key, m) {
   const entry = { m, props: [], wings: [] };
   for (let i = 0; i < 4; i++) { const o = findNode(m, 'Prop.' + i); if (o) entry.props.push({ o, dir: (i === 0 || i === 3) ? 1 : -1 }); }
   for (const [s, side] of [[1, 'L'], [-1, 'R']]) { const o = findNode(m, 'Wing_Pivot.' + side); if (o) entry.wings.push({ o, s }); }
+  m.updateMatrixWorld(true);
+  entry.foot = -new THREE.Box3().setFromObject(m).min.y;
+  const chick = findNode(m, 'Chicken'), copter = findNode(m, 'Copter');
+  if (chick) {
+    entry.chick = chick; entry.chickY = chick.position.y; entry.legs = [];
+    // hip pivots so the legs can swing when walking
+    for (const [side, sgn] of [['L', 1], ['R', -1]]) {
+      const piv = new THREE.Group(); piv.position.set(.11 * sgn, -.27, -.03); chick.add(piv);
+      const re = new RegExp('^(ChickenLeg|ChickenToe|SilkieFootFluff|SilkieLegFluff)' + side);
+      chick.children.slice().forEach(c => { if (re.test(c.name.replace(/[._]/g, ''))) piv.attach(c); });
+      entry.legs.push({ o: piv, ph: side === 'L' ? 0 : Math.PI });
+    }
+  }
+  if (copter) {
+    entry.copter = copter; entry.cBase = copter.position.clone();
+    entry.parts = copter.children.map(c => ({ o: c, x: c.position.x, z: c.position.z, sc: c.scale.clone() }));
+  }
   models[key] = entry;
 }
 function choose(key) {
@@ -323,6 +496,15 @@ function choose(key) {
   try { localStorage.setItem('cluckdrop-character', key); } catch (e) {}
 }
 document.querySelectorAll('.who').forEach(b => b.addEventListener('click', () => choose(b.dataset.c)));
+// fold the quadcopter into a backpack: s = 0 flying, 1 stowed
+function pose(e, s) {
+  if (!e || !e.copter) return;
+  const k = 1 - .55 * s, ks = 1 - .3 * s;
+  for (const p of e.parts) { p.o.position.x = p.x * k; p.o.position.z = p.z * k; p.o.scale.copy(p.sc).multiplyScalar(ks); }
+  e.copter.position.set(e.cBase.x, e.cBase.y + (.36 - e.cBase.y) * s, e.cBase.z + (-.3 - e.cBase.z) * s);
+  e.copter.rotation.x = -1.25 * s;
+  e.copter.scale.setScalar(1 - .5 * s);
+}
 function fallbackModel() {
   const g = new THREE.Group();
   mk(new THREE.BoxGeometry(1.2, .25, 1.4), flat(0x2a2e36), 0, 1.3, 0, g);
@@ -511,6 +693,64 @@ const ding = big => { tone(660, 660, .12, 'triangle', .14); tone(990, 990, .16, 
 const pos = V(0, 18, -120), vel = V(), F = V(0, 0, 1), R = V(-1, 0, 0);
 let heading = 0, pitch = 0, roll = 0, state = 'loading', score = 0, combo = 1, wave = 1, cooldown = 0, nextGolden = false, shake = 0, clock = 0;
 const MIN_CLEAR = 6, MAX_ALT = 70, BOUND = 210;
+// mode: fly, land (auto descent), stow (folding the copter), walk, unstow, lift (climbing away)
+let mode = 'fly', modeT = 0, walkSpd = 0, gait = 0, flapT = 0;
+const foot = () => (models[who] && models[who].foot) || 1.1;
+const onFoot = () => mode === 'stow' || mode === 'walk' || mode === 'unstow';
+function stowAmount() {
+  if (mode === 'stow') return smooth(.1, .9, modeT);
+  if (mode === 'walk') return 1;
+  if (mode === 'unstow') return 1 - smooth(0, .7, modeT);
+  return 0;
+}
+function spool() {
+  if (mode === 'stow') return 1 - smooth(0, .35, modeT);
+  if (mode === 'walk') return 0;
+  if (mode === 'unstow') return smooth(.35, .9, modeT);
+  return 1;
+}
+function flightFloor(x, z) {
+  let f = Math.max(height(x, z), WATER_Y) + MIN_CLEAR;
+  for (const b of buildings) {
+    const dx = Math.max(b.x0 - x, 0, x - b.x1), dz = Math.max(b.z0 - z, 0, z - b.z1);
+    f = Math.max(f, b.top + 2.5 - Math.hypot(dx, dz) * 1.5);
+  }
+  return f;
+}
+function bump(p, r) {
+  for (const b of walls) {
+    const cx = clamp(p.x, b.x0, b.x1), cz = clamp(p.z, b.z0, b.z1), dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
+    if (d >= r) continue;
+    if (d > 1e-6) { p.x = cx + dx / d * r; p.z = cz + dz / d * r; continue; }
+    const out = [[b.x0 - r - p.x, 0], [b.x1 + r - p.x, 0], [0, b.z0 - r - p.z], [0, b.z1 + r - p.z]];
+    out.sort((a, c) => Math.abs(a[0] + a[1]) - Math.abs(c[0] + c[1]));
+    p.x += out[0][0]; p.z += out[0][1];
+  }
+  const round = posts.concat(targets.filter(t => t.active).map(t => ({ x: t.g.position.x, z: t.g.position.z, r: 5.3 })));
+  for (const c of round) {
+    const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), m = c.r + r;
+    if (d < m && d > 1e-6) { p.x = c.x + dx / d * m; p.z = c.z + dz / d * m; }
+  }
+}
+function landOrFly() {
+  if (state !== 'play' || paused) return;
+  if (mode === 'fly') {
+    if (buildingAt(pos.x, pos.z, 1.5)) { pop(pos, "Can't land on a roof", 'small'); return; }
+    if (isWater(pos.x, pos.z)) { pop(pos, "Can't land on water", 'small'); return; }
+    mode = 'land'; modeT = 0;
+    tone(300, 180, .3, 'triangle', .08);
+  } else if (mode === 'walk') {
+    if (buildingAt(pos.x, pos.z)) { pop(pos, 'Go outside to take off', 'small'); return; }
+    mode = 'unstow'; modeT = 0;
+    tone(180, 420, .5, 'sawtooth', .05);
+  }
+  updateModeUi();
+}
+function updateModeUi() {
+  const walking = mode === 'walk' || mode === 'stow';
+  $('bLand').textContent = walking ? 'FLY' : 'LAND';
+  $('hint').innerHTML = state !== 'play' ? '' : mode === 'fly' ? '<kbd>L</kbd> land' : mode === 'walk' ? '<kbd>L</kbd> take off · <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> walk · <kbd>Space</kbd> flap' : '';
+}
 const keys = {}, touch = { fwd: 0, turn: 0, lift: 0 };
 for (let i = 0; i < 8; i++) targets.push(makeTarget());
 targets.forEach(t => (t.g.visible = false));
@@ -526,6 +766,7 @@ function readInput() {
 
 function dropEgg() {
   if (state !== 'play' || paused || cooldown > 0) return;
+  if (mode !== 'fly') { if (mode === 'walk') { flapT = .45; cluck(); cooldown = .3; } return; }
   cooldown = .3;
   const golden = nextGolden; nextGolden = Math.random() < .1;
   const m = mk(eggG, golden ? goldM : eggM);
@@ -555,7 +796,7 @@ function stepEggs(h) {
       if (d < TR_R && py > t.top && p.y <= t.top) { p.y = t.top; hitTractor(t, d, e); landed = true; break; }
     }
     if (!landed) {
-      const gy = Math.max(height(p.x, p.z), p.y < WATER_Y + .5 && Math.hypot(p.x - LAKE.x, p.z - LAKE.z) < LAKE.r + 16 ? WATER_Y : -1e9);
+      const gy = Math.max(height(p.x, p.z), roofY(p.x, p.z), p.y < WATER_Y + .5 && Math.hypot(p.x - LAKE.x, p.z - LAKE.z) < LAKE.r + 16 ? WATER_Y : -1e9);
       if (p.y <= gy) { p.y = gy; miss(e, gy === WATER_Y); landed = true; }
     }
     if (landed) { scene.remove(e.m); eggs.splice(i, 1); }
@@ -644,6 +885,60 @@ function step(h) {
   const inp = state === 'play' ? readInput()
     : state === 'menu' ? { fwd: .5, turn: .28, lift: clamp((height(pos.x, pos.z) + 22 - pos.y) * .2, -1, 1) }
     : { fwd: 0, turn: 0, lift: 0 };
+  if (state === 'play' && mode !== 'fly') groundStep(h, inp);
+  else flyStep(h, inp);
+  stepWind();
+  stepTractors(h);
+  stepEggs(h);
+}
+function groundStep(h, inp) {
+  modeT += h;
+  heading += inp.turn * (mode === 'walk' ? 2.6 : mode === 'land' || mode === 'lift' ? 1.4 : 0) * h;
+  F.set(Math.sin(heading), 0, Math.cos(heading));
+  R.set(-Math.cos(heading), 0, Math.sin(heading));
+  pitch *= Math.exp(-5 * h); roll *= Math.exp(-5 * h);
+  if (mode === 'land') {
+    const d = Math.exp(-3 * h); vel.x *= d; vel.z *= d;
+    const g = height(pos.x, pos.z) + foot();
+    vel.y = -clamp((pos.y - g) * 1.4, 2.2, 10);
+    pos.addScaledVector(vel, h);
+    bump(pos, .8);
+    if (pos.y <= g) {
+      pos.y = g; vel.set(0, 0, 0); mode = 'stow'; modeT = 0; walkSpd = 0;
+      tone(140, 60, .18, 'sine', .3); shake = .15;
+      pop(pos, Math.hypot(pos.x - FARM.x, pos.z - FARM.z) < 5 ? 'Home sweet home!' : 'Touchdown!', '');
+      updateModeUi();
+    }
+  } else if (mode === 'stow' || mode === 'unstow') {
+    vel.set(0, 0, 0);
+    pos.y = height(pos.x, pos.z) + foot();
+    if (modeT >= .9) { mode = mode === 'stow' ? 'walk' : 'lift'; modeT = 0; updateModeUi(); }
+  } else if (mode === 'walk') {
+    const want = inp.fwd * (inp.fwd > 0 ? 5.5 : 3);
+    walkSpd += (want - walkSpd) * Math.min(1, 8 * h);
+    const ox = pos.x, oz = pos.z;
+    pos.x += F.x * walkSpd * h; pos.z += F.z * walkSpd * h;
+    bump(pos, .7);
+    if (isWater(pos.x, pos.z) || Math.hypot(pos.x, pos.z) > BOUND) { pos.x = ox; pos.z = oz; walkSpd = 0; }
+    pos.y = height(pos.x, pos.z) + foot();
+    vel.set(F.x * walkSpd, 0, F.z * walkSpd);
+    gait += walkSpd * h * 2.4;
+    for (const n of nests) {
+      n.t -= h;
+      if (n.t <= 0 && Math.hypot(pos.x - n.x, pos.z - n.z) < 2.2) {
+        n.t = 25; nextGolden = true; ding(true);
+        pop(pos, 'Golden egg ready!', 'bull');
+      }
+      n.egg.visible = n.t <= 0;
+    }
+  } else if (mode === 'lift') {
+    vel.x *= Math.exp(-2 * h); vel.z *= Math.exp(-2 * h);
+    vel.y += (9 - vel.y) * Math.min(1, 4 * h);
+    pos.addScaledVector(vel, h);
+    if (pos.y >= flightFloor(pos.x, pos.z)) { mode = 'fly'; updateModeUi(); }
+  }
+}
+function flyStep(h, inp) {
   heading += inp.turn * 1.8 * h;
   F.set(Math.sin(heading), 0, Math.cos(heading));
   R.set(-Math.cos(heading), 0, Math.sin(heading));
@@ -651,7 +946,7 @@ function step(h) {
   const drag = Math.exp(-1.6 * h); vel.x *= drag; vel.z *= drag;
   vel.y += (inp.lift * 11 - vel.y) * Math.min(1, 4 * h);
   pos.addScaledVector(vel, h);
-  const floor = Math.max(height(pos.x, pos.z), WATER_Y) + MIN_CLEAR;
+  const floor = flightFloor(pos.x, pos.z);
   if (pos.y < floor) { pos.y += (floor - pos.y) * Math.min(1, 10 * h); vel.y = Math.max(0, vel.y); }
   if (pos.y > MAX_ALT) { pos.y = MAX_ALT; vel.y = Math.min(0, vel.y); }
   const r = Math.hypot(pos.x, pos.z);
@@ -663,9 +958,6 @@ function step(h) {
   const spd = Math.hypot(vel.x, vel.z);
   pitch += (inp.fwd * .3 - pitch) * Math.min(1, 5 * h);
   roll += (-inp.turn * .38 * clamp(spd / 8, .3, 1) - roll) * Math.min(1, 5 * h);
-  stepWind();
-  stepTractors(h);
-  stepEggs(h);
 }
 
 function predict() {
@@ -681,7 +973,7 @@ function predict() {
     let stop = false;
     for (const t of targets) if (t.active && py > t.top && p.y <= t.top && Math.hypot(p.x - t.g.position.x, p.z - t.g.position.z) < RINGS[0][0]) { p.y = t.top; stop = hitPad = true; break; }
     if (!stop) for (const t of tractors) if (t.active && py > t.top && p.y <= t.top && Math.hypot(p.x - t.tl.position.x, p.z - t.tl.position.z) < TR_R) { p.y = t.top; stop = hitPad = true; break; }
-    const gy = Math.max(height(p.x, p.z), WATER_Y);
+    const gy = Math.max(height(p.x, p.z), WATER_Y, roofY(p.x, p.z));
     if (!stop && p.y <= gy) { p.y = gy; stop = true; }
     if (stop) break;
   }
@@ -718,6 +1010,15 @@ function drawRadar() {
     rc.fillStyle = '#ffc21a'; rc.strokeStyle = '#24160c'; rc.lineWidth = 4;
     rc.fillRect(c + sx - 10, c + sy - 10, 20, 20); rc.strokeRect(c + sx - 10, c + sy - 10, 20, 20);
   }
+  {
+    const dx = FARM.x - pos.x, dz = FARM.z - pos.z;
+    let sx = (dx * R.x + dz * R.z) * sc, sy = -(dx * F.x + dz * F.z) * sc;
+    const l = Math.hypot(sx, sy), m = c - 18;
+    if (l > m) { sx *= m / l; sy *= m / l; }
+    const hx = c + sx, hy = c + sy;
+    rc.fillStyle = '#7fd0ff'; rc.strokeStyle = '#24160c'; rc.lineWidth = 4;
+    rc.beginPath(); rc.moveTo(hx, hy - 16); rc.lineTo(hx + 14, hy - 3); rc.lineTo(hx + 10, hy - 3); rc.lineTo(hx + 10, hy + 12); rc.lineTo(hx - 10, hy + 12); rc.lineTo(hx - 10, hy - 3); rc.lineTo(hx - 14, hy - 3); rc.closePath(); rc.fill(); rc.stroke();
+  }
   rc.fillStyle = '#fff'; rc.strokeStyle = '#24160c'; rc.lineWidth = 4;
   rc.beginPath(); rc.moveTo(c, c - 16); rc.lineTo(c + 12, c + 12); rc.lineTo(c, c + 5); rc.lineTo(c - 12, c + 12); rc.closePath(); rc.fill(); rc.stroke();
 }
@@ -734,15 +1035,24 @@ function frame(now) {
 
   rig.position.copy(pos);
   rig.rotation.y = heading;
-  tilt.rotation.set(pitch, 0, roll);
+  const e = models[who], st = stowAmount(), sp = spool();
+  const stride = mode === 'walk' ? clamp(Math.abs(walkSpd) / 5.5, 0, 1) : 0;
+  tilt.rotation.set(pitch, 0, roll + Math.sin(gait) * .07 * stride);
   tilt.position.y *= Math.exp(-8 * dt);
-  for (const p of props) p.o.rotation.y += p.dir * 45 * dt;
-  for (const w of wings) w.o.rotation.z = -w.s * (.15 + .35 * Math.sin(clock * 14));
+  for (const p of props) p.o.rotation.y += p.dir * 45 * dt * sp;
+  flapT = Math.max(0, flapT - dt);
+  for (const w of wings) w.o.rotation.z = onFoot() ? -w.s * (flapT > 0 ? .5 * Math.abs(Math.sin(clock * 24)) : 0) : -w.s * (.15 + .35 * Math.sin(clock * 14));
+  if (e) {
+    pose(e, st);
+    if (e.legs) for (const l of e.legs) l.o.rotation.x += (Math.sin(gait + l.ph) * .65 * stride - l.o.rotation.x) * Math.min(1, 14 * dt);
+    if (e.chick) e.chick.position.y = e.chickY + Math.abs(Math.sin(gait)) * .03 * stride;
+  }
+  for (const b of buildings) b.roof.visible = !(onFoot() && (insideOf(b, pos.x, pos.z, .3) || (insideOf(b, camPos.x, camPos.z) && camPos.y < b.top)));
   const gy = Math.max(height(pos.x, pos.z), WATER_Y), agl = pos.y - gy;
   blob.position.set(pos.x, gy + .08, pos.z);
-  blob.scale.setScalar(clamp(3.2 - agl * .03, 1.2, 3.2));
+  blob.scale.setScalar(clamp(3.2 - agl * .03, 1.2, 3.2) * (1 - .55 * st));
   shadowMat.opacity = clamp(.45 - agl * .005, .15, .45);
-  if (humGain) humGain.gain.value = state === 'play' ? .02 + Math.hypot(vel.x, vel.z) * .002 : .012;
+  if (humGain) humGain.gain.value = (state === 'play' ? .02 + Math.hypot(vel.x, vel.z) * .002 : .012) * sp;
   if (hum) hum.frequency.value = 80 + Math.hypot(vel.x, vel.z) * 3 + Math.abs(vel.y) * 2;
 
   for (let i = bits.length - 1; i >= 0; i--) {
@@ -771,12 +1081,28 @@ function frame(now) {
     const a = clock * .15;
     camPos.set(pos.x + Math.sin(a) * 13, pos.y + 3.5, pos.z + Math.cos(a) * 13);
     camera.position.copy(camPos); look.set(pos.x, pos.y - .5, pos.z);
+  } else if (onFoot()) {
+    // on foot: a closer camera; inside a building it looks down from just under the missing roof
+    const b = buildingAt(pos.x, pos.z, .3);
+    let want, lk;
+    if (b) {
+      want = V(pos.x - F.x * 3.4, pos.y + 6.5, pos.z - F.z * 3.4);
+      want.x = clamp(want.x, b.x0 + .5, b.x1 - .5); want.z = clamp(want.z, b.z0 + .5, b.z1 - .5);
+      lk = V(pos.x + F.x * 1.5, pos.y - .4, pos.z + F.z * 1.5);
+    } else {
+      want = V(pos.x - F.x * 8, pos.y + 3.4, pos.z - F.z * 8);
+      lk = V(pos.x + F.x * 3, pos.y + .4, pos.z + F.z * 3);
+    }
+    camPos.lerp(want, 1 - Math.exp(-5 * dt));
+    const cg = height(camPos.x, camPos.z) + 1.5; if (camPos.y < cg) camPos.y = cg;
+    camera.position.copy(camPos);
+    look.lerp(lk, 1 - Math.exp(-8 * dt));
   } else {
     const want = V(pos.x - F.x * 15, pos.y + 7, pos.z - F.z * 15);
     camPos.lerp(want, 1 - Math.exp(-4 * dt));
     const cg = height(camPos.x, camPos.z) + 3; if (camPos.y < cg) camPos.y = cg;
     camera.position.copy(camPos);
-    look.set(pos.x + F.x * 9, pos.y - 5 - clamp(agl * .25, 0, 10), pos.z + F.z * 9);
+    look.lerp(V(pos.x + F.x * 9, pos.y - 5 - clamp(agl * .25, 0, 10), pos.z + F.z * 9), 1 - Math.exp(-12 * dt));
     if (shake > 0) { shake = Math.max(0, shake - dt * 1.6); camera.position.x += rand(-1, 1) * shake; camera.position.y += rand(-1, 1) * shake; }
   }
   camera.lookAt(look);
@@ -788,13 +1114,15 @@ function frame(now) {
   sky.position.copy(camera.position);
 
   const playing = state === 'play';
-  aim.visible = dots.visible = playing;
+  aim.visible = dots.visible = playing && mode === 'fly';
   if (playing) {
-    predict(); drawRadar();
+    if (mode === 'fly') predict();
+    drawRadar();
     const deg = Math.atan2(wind.x * R.x + wind.z * R.z, wind.x * F.x + wind.z * F.z) * 180 / Math.PI;
     $('windArrow').setAttribute('transform', `rotate(${deg.toFixed(1)} 20 20)`);
     $('windTxt').textContent = windNow < .8 ? 'Calm' : `Wind ${Math.round(windNow)} m/s`;
-    $('alt').textContent = `Height ${Math.round(agl)} m`;
+    const inB = buildingAt(pos.x, pos.z);
+    $('alt').textContent = mode === 'fly' ? `Height ${Math.round(agl)} m` : mode === 'land' ? 'Landing…' : mode === 'stow' ? 'Packing up the copter' : mode === 'unstow' ? 'Rotors up!' : mode === 'lift' ? 'Taking off' : inB ? (inB.name === 'Home' ? 'Home sweet home' : 'In the barn') : 'On foot';
   }
   renderer.render(scene, camera);
 }
@@ -814,8 +1142,18 @@ function setPaused(on) {
     if (ac && ac.suspend) ac.suspend();
   } else if (ac && ac.resume) ac.resume();
 }
+function resetMode() {
+  mode = 'fly'; modeT = 0; walkSpd = 0; gait = 0; flapT = 0;
+  for (const k in models) {
+    pose(models[k], 0);
+    if (models[k].legs) models[k].legs.forEach(l => (l.o.rotation.x = 0));
+  }
+  buildings.forEach(b => (b.roof.visible = true));
+  updateModeUi();
+}
 function toMenu() {
   paused = false;
+  resetMode();
   clearTimeout(waveTimer);
   state = 'menu';
   $('pause').classList.remove('on');
@@ -844,11 +1182,15 @@ function start() {
   newWind();
   tractors.forEach(t => { t.active = true; t.cool = 0; t.disc.visible = true; });
   eggs.forEach(e => scene.remove(e.m)); eggs.length = 0;
-  pos.set(0, height(0, -120) + 20, -120); vel.set(0, 0, 0); heading = 0;
-  camPos.set(0, pos.y + 8, -140);
+  // start above home, heading out toward the middle of the map
+  heading = Math.atan2(-FARM.x, -FARM.z);
+  pos.set(FARM.x + Math.sin(heading) * 8, FARM_H + 16, FARM.z + Math.cos(heading) * 8); vel.set(0, 0, 0);
+  camPos.set(pos.x - Math.sin(heading) * 20, pos.y + 8, pos.z - Math.cos(heading) * 20);
+  look.copy(pos);
   targets.forEach(t => { t.active = false; });
   targets.forEach(t => placeTarget(t));
   state = 'play';
+  resetMode();
   $('menu').classList.add('off');
   $('hud').classList.add('on');
   if (matchMedia('(pointer:coarse)').matches) $('touch').classList.add('on');
@@ -865,6 +1207,7 @@ addEventListener('keydown', e => {
   if (paused) return;
   keys[e.code] = true;
   if (e.code === 'Space') dropEgg();
+  if (e.code === 'KeyL') landOrFly();
   if (e.code === 'KeyG') { retro = !retro; resize(); }
   if (e.code === 'Enter' && state === 'menu') start();
   if (state === 'menu' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
@@ -898,6 +1241,7 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; setPause
   };
   hold($('bUp'), 1); hold($('bDown'), -1);
   $('bEgg').addEventListener('pointerdown', e => { e.preventDefault(); dropEgg(); });
+  $('bLand').addEventListener('pointerdown', e => { e.preventDefault(); landOrFly(); });
 }
 
 // load the Blender model, then open the menu

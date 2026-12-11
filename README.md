@@ -11,7 +11,8 @@ An N64-style 3D browser game. Fly a quadcopter with a chicken strapped underneat
 | ↑ ↓ | Fly forward / back |
 | ← → | Turn left / right |
 | W S (or Q E) | Climb / descend |
-| Space | Drop an egg |
+| Space | Drop an egg (on foot: flap and cluck) |
+| L | Land / take off |
 | Esc or P | Pause (resume or quit to the main menu) |
 | G | Retro low resolution on / off |
 
@@ -20,13 +21,22 @@ On the main menu, ← → pick your flyer:
 - **Captain Cluck**: a white hen in an aviator cap and goggles.
 - **Midnight**: a fluffy black silkie with a pom-pom crest and a red scarf.
 
-On a phone or tablet, use the on-screen stick and the climb, descend and EGG buttons, and the II button to pause. The game also pauses when you switch tabs.
+On a phone or tablet, use the on-screen stick and the climb, descend and EGG buttons, the LAND / FLY button, and the II button to pause. The game also pauses when you switch tabs.
 
 - Hit the yellow centre of a bullseye for 100 points. Hits in a row build a combo of up to ×5.
 - Clear all eight targets to start the next wave.
 - Tractors tow bonus targets worth double points. Aim ahead of them.
 - Wind pushes falling eggs and gets stronger each wave. The arrow under the radar shows which way it blows.
 - Golden eggs score triple.
+
+## Home: the farm
+
+Your chicken lives on a farm, marked with a house on the radar. You start the game above it.
+
+- Press **L** to land anywhere that isn't water or a roof. The chicken touches down and folds the quadcopter into a backpack.
+- Walk with the arrow keys. Visit the coop (home: a bed, nest boxes, a perch) and the big red barn (hay bales, stalls, a water trough). Roofs hide when you go inside.
+- Walk past the nest boxes in the coop to load a golden egg for your next drop.
+- Press **L** again outside to unfold the copter and take off.
 
 ## Files
 
