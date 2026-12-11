@@ -702,7 +702,6 @@ function spawnFox() {
     const f = makeFox();
     f.g.position.set(x, height(x, z), z); f.wp = wp; f.speed = 4 + Math.min(3, wave * .35);
     foxes.push(f);
-    banner('A fox is on the prowl!');
     tone(900, 1500, .12, 'square', .07); tone(900, 1500, .12, 'square', .07, .16);
     return;
   }
