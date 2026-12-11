@@ -33,17 +33,27 @@ html,body{margin:0;height:100%;overflow:hidden;background:#7fd0ff;color:var(--in
 @keyframes pop{0%{transform:translate(-50%,-50%) scale(.3);opacity:0}14%{transform:translate(-50%,-60%) scale(1.15);opacity:1}75%{opacity:1}100%{transform:translate(-50%,-150%) scale(1);opacity:0}}
 #menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:24px 16px calc(24px + env(safe-area-inset-bottom));pointer-events:none}
 #menu.off{display:none}
+@media(min-width:900px){
+  #menu{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,480px);grid-template-rows:auto 1fr;column-gap:24px;align-items:center;padding:28px 4vw}
+  #title{grid-column:1;grid-row:1;align-self:start}
+  #menu .card{grid-column:2;grid-row:1/3}
+}
+@media(pointer:coarse){#menu .keys,#note,.note .kb{display:none}}
 #title{font-size:clamp(52px,11vw,104px);line-height:1;color:var(--red);text-align:center;margin:0}
 #title span{display:block;font-size:.32em;color:#fff;margin-top:6px}
 .card{pointer-events:auto;background:var(--cream);border:4px solid var(--ink);border-radius:22px;box-shadow:0 8px 0 var(--ink);padding:18px 22px;max-width:520px;width:100%;text-align:center}
 .card p{margin:0 0 10px}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;text-align:left;margin:0 auto 14px;max-width:340px;font-size:15px}
-kbd{font:800 13px Nunito,sans-serif;background:#fff;border:2px solid var(--ink);border-bottom-width:4px;border-radius:7px;padding:1px 7px;white-space:nowrap}
+kbd{display:inline-block;line-height:1.3;vertical-align:1px;font:800 13px Nunito,sans-serif;background:#fff;border:2px solid var(--ink);border-bottom-width:4px;border-radius:7px;padding:1px 7px;white-space:nowrap}
 button{font:400 26px 'Lilita One',Impact,sans-serif;color:var(--ink);background:var(--yolk);border:4px solid var(--ink);border-radius:16px;box-shadow:0 6px 0 var(--ink);padding:8px 34px;min-height:56px;cursor:pointer}
 button:active{transform:translateY(4px);box-shadow:0 2px 0 var(--ink)}
 button:focus-visible{outline:4px solid #fff;outline-offset:3px}
 button:disabled{opacity:.6}
-#note{font-size:13px;margin:10px 0 0;opacity:.75}
+#pick{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:0 0 6px}
+.who{font-size:20px;padding:6px 18px;min-height:48px;background:#fff;box-shadow:0 4px 0 var(--ink)}
+.who[aria-checked=true]{background:var(--yolk)}
+#whoNote{font-size:14px;margin:0 0 12px;min-height:1.4em}
+#note,.note{font-size:13px;margin:10px 0 0;opacity:.75}
 #touch{position:fixed;inset:0;pointer-events:none;display:none}
 #touch.on{display:block}
 #stick{position:absolute;left:22px;bottom:calc(26px + env(safe-area-inset-bottom));width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.22);border:4px solid rgba(36,22,12,.6);pointer-events:auto}
@@ -51,6 +61,19 @@ button:disabled{opacity:.6}
 #tbtns{position:absolute;right:18px;bottom:calc(22px + env(safe-area-inset-bottom));display:grid;grid-template-columns:64px 96px;grid-template-rows:64px 64px;gap:10px;pointer-events:auto}
 #tbtns button{padding:0;font-size:22px;min-height:0;border-radius:50%}
 #bEgg{grid-row:1/3;grid-column:2;border-radius:50% 50% 50% 50%/58% 58% 42% 42%!important;font-size:24px!important}
+#pauseBtn{position:absolute;left:14px;top:96px;width:52px;height:52px;min-height:0;padding:0;font-size:22px;border-radius:14px;pointer-events:auto;background:var(--cream)}
+#pause{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(36,22,12,.5)}
+#pause.on{display:flex}
+#pause .card{max-width:420px;padding:24px 26px 20px}
+#pause h2{font-size:56px;line-height:1;margin:0 0 14px;color:var(--red)}
+#pauseInfo{display:flex;gap:10px;justify-content:center;margin:0 0 22px}
+#pauseInfo span{background:#fff;border:3px solid var(--ink);border-radius:12px;padding:4px 14px;font-weight:800;font-size:16px}
+#pauseInfo b{font:400 20px 'Lilita One',Impact,sans-serif;margin-left:6px}
+#pause .row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#pause .row button{padding:8px 10px;white-space:nowrap}
+#pause .alt{background:#fff}
+#pause .note{margin:24px 0 0;padding-top:14px;border-top:2px dashed rgba(36,22,12,.25);line-height:1.9}
+@media(max-width:380px){#pause .row{grid-template-columns:1fr}}
 @media(pointer:coarse){#alt{bottom:auto;top:64px;font-size:18px}#radar{width:104px;height:104px}}
 @media(prefers-reduced-motion:reduce){.pop{animation-duration:.01s}}
 </style>
@@ -58,25 +81,42 @@ button:disabled{opacity:.6}
 <body>
 <div id="hud">
   <div id="score" class="big ol">0</div>
+  <button id="pauseBtn" class="big" aria-label="Pause">II</button>
   <div id="combo" class="big ol"></div>
   <div id="wave" class="big ol">Wave 1 · 8 left</div>
   <div id="right"><canvas id="radar" width="256" height="256"></canvas><div id="wind" class="big ol"><svg viewBox="0 0 40 40" aria-hidden="true"><path id="windArrow" d="M20 3 L33 21 H24 V37 H16 V21 H7 Z" fill="#fff" stroke="#24160c" stroke-width="3" stroke-linejoin="round"/></svg><span id="windTxt">Calm</span></div></div>
   <div id="alt" class="big ol">Height 16 m</div>
 </div>
 <div id="pops"></div>
+<div id="pause" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+  <div class="card">
+    <h2 id="pauseTitle" class="big ol">Paused</h2>
+    <p id="pauseInfo"></p>
+    <div class="row">
+      <button id="resume">Resume</button>
+      <button id="toMenu" class="alt">Main menu</button>
+    </div>
+    <p class="note"><span class="kb"><kbd>Esc</kbd> or <kbd>P</kbd> to resume<br></span>Main menu ends this run</p>
+  </div>
+</div>
 <div id="menu">
   <h1 id="title" class="big ol">Cluck Drop<span>egg bombs away</span></h1>
   <div class="card">
-    <p>Fly the chicken copter and drop egg bombs on every bullseye. Hit the middle for big points, and keep hitting to build a combo.</p>
-    <p>Wind pushes your eggs, so watch the arrow under the radar. Tractors tow bonus targets worth double.</p>
+    <p>Drop egg bombs on every bullseye. Hit the middle and keep hitting for a combo. Tractors tow bonus targets worth double, and wind pushes your eggs.</p>
     <div class="keys">
       <span><kbd>↑</kbd> <kbd>↓</kbd></span><span>Fly forward / back</span>
       <span><kbd>←</kbd> <kbd>→</kbd></span><span>Turn left / right</span>
       <span><kbd>W</kbd> <kbd>S</kbd></span><span>Climb / descend</span>
       <span><kbd>Space</kbd></span><span>Drop an egg</span>
+      <span><kbd>Esc</kbd></span><span>Pause</span>
     </div>
+    <div id="pick" role="radiogroup" aria-label="Choose your flyer">
+      <button class="who" role="radio" aria-checked="true" data-c="classic">Captain Cluck</button>
+      <button class="who" role="radio" aria-checked="false" data-c="silkie">Midnight</button>
+    </div>
+    <p id="whoNote">A white hen in a leather aviator cap.</p>
     <button id="start" disabled>Loading…</button>
-    <p id="note"><kbd>Q</kbd> <kbd>E</kbd> also climb and descend. <kbd>G</kbd> switches the retro low resolution on and off.</p>
+    <p id="note"><kbd>←</kbd> <kbd>→</kbd> pick a flyer here. <kbd>Q</kbd> <kbd>E</kbd> also climb and descend. <kbd>G</kbd> switches the retro low resolution on and off.</p>
   </div>
 </div>
 <div id="touch">
@@ -90,6 +130,7 @@ button:disabled{opacity:.6}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="chicken_copter.js"></script>
+<script src="chicken_silkie.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -251,12 +292,37 @@ function findNode(root, name) {
   root.traverse(o => { if (!hit && o.name.replace(/[._]/g, '') === want) hit = o; });
   return hit;
 }
-function useModel(m) {
+const models = {};
+const WHO = {
+  classic: 'A white hen in a leather aviator cap.',
+  silkie: 'A fluffy black silkie with a pom-pom crest and a red scarf.',
+};
+let who = 'classic';
+try { const w = localStorage.getItem('cluckdrop-character'); if (w && WHO[w]) who = w; } catch (e) {}
+function addModel(key, m) {
   m.scale.setScalar(2.4);
-  tilt.add(m);
-  for (let i = 0; i < 4; i++) { const o = findNode(m, 'Prop.' + i); if (o) props.push({ o, dir: (i === 0 || i === 3) ? 1 : -1 }); }
-  for (const [s, side] of [[1, 'L'], [-1, 'R']]) { const o = findNode(m, 'Wing_Pivot.' + side); if (o) wings.push({ o, s }); }
+  m.children.forEach(c => { c.position.x = 0; });  // Blender stands characters side by side
+  const entry = { m, props: [], wings: [] };
+  for (let i = 0; i < 4; i++) { const o = findNode(m, 'Prop.' + i); if (o) entry.props.push({ o, dir: (i === 0 || i === 3) ? 1 : -1 }); }
+  for (const [s, side] of [[1, 'L'], [-1, 'R']]) { const o = findNode(m, 'Wing_Pivot.' + side); if (o) entry.wings.push({ o, s }); }
+  models[key] = entry;
 }
+function choose(key) {
+  if (!models[key]) key = models.classic ? 'classic' : Object.keys(models)[0];
+  if (!key) return;
+  who = key;
+  for (const k in models) tilt.remove(models[k].m);
+  tilt.add(models[key].m);
+  props.length = 0; props.push(...models[key].props);
+  wings.length = 0; wings.push(...models[key].wings);
+  document.querySelectorAll('.who').forEach(b => {
+    b.setAttribute('aria-checked', b.dataset.c === key);
+    b.hidden = !models[b.dataset.c];
+  });
+  $('whoNote').textContent = WHO[key];
+  try { localStorage.setItem('cluckdrop-character', key); } catch (e) {}
+}
+document.querySelectorAll('.who').forEach(b => b.addEventListener('click', () => choose(b.dataset.c)));
 function fallbackModel() {
   const g = new THREE.Group();
   mk(new THREE.BoxGeometry(1.2, .25, 1.4), flat(0x2a2e36), 0, 1.3, 0, g);
@@ -459,7 +525,7 @@ function readInput() {
 }
 
 function dropEgg() {
-  if (state !== 'play' || cooldown > 0) return;
+  if (state !== 'play' || paused || cooldown > 0) return;
   cooldown = .3;
   const golden = nextGolden; nextGolden = Math.random() < .1;
   const m = mk(eggG, golden ? goldM : eggM);
@@ -509,7 +575,7 @@ function hitTarget(t, d, e) {
   addSplat(e.m.position);
   t.active = false; t.pop = .001;
   const left = targets.filter(o => o.active).length;
-  if (left === 0) setTimeout(nextWave, 1400);
+  if (left === 0) waveTimer = setTimeout(nextWave, 1400);
   updateHud();
 }
 function miss(e, water) {
@@ -661,7 +727,7 @@ const camPos = V(0, 30, -150), look = V();
 let last = performance.now(), acc = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(.05, (now - last) / 1000); last = now; clock += dt;
+  const dt = paused ? 0 : Math.min(.05, (now - last) / 1000); last = now; clock += dt;
   acc += dt;
   while (acc >= STEP) { step(STEP); acc -= STEP; }
   cooldown = Math.max(0, cooldown - dt);
@@ -714,6 +780,11 @@ function frame(now) {
     if (shake > 0) { shake = Math.max(0, shake - dt * 1.6); camera.position.x += rand(-1, 1) * shake; camera.position.y += rand(-1, 1) * shake; }
   }
   camera.lookAt(look);
+  if (state === 'menu' || state === 'loading') {
+    const W = innerWidth, H = innerHeight;
+    if (W >= 900) camera.setViewOffset(W, H, W * .21, -H * .04, W, H);
+    else camera.setViewOffset(W, H, 0, H * .2, W, H);
+  } else if (camera.view && camera.view.enabled) camera.clearViewOffset();
   sky.position.copy(camera.position);
 
   const playing = state === 'play';
@@ -729,7 +800,45 @@ function frame(now) {
 }
 
 // ------------------------------------------------------------ flow
+let paused = false, waveTimer = 0;
+function setPaused(on) {
+  if (state !== 'play' || paused === on) return;
+  paused = on;
+  for (const k in keys) keys[k] = false;
+  touch.fwd = touch.turn = touch.lift = 0;
+  $('knob').style.transform = '';
+  $('pause').classList.toggle('on', on);
+  if (on) {
+    $('pauseInfo').innerHTML = `<span>Score<b>${score.toLocaleString()}</b></span><span>Wave<b>${wave}</b></span>`;
+    $('resume').focus();
+    if (ac && ac.suspend) ac.suspend();
+  } else if (ac && ac.resume) ac.resume();
+}
+function toMenu() {
+  paused = false;
+  clearTimeout(waveTimer);
+  state = 'menu';
+  $('pause').classList.remove('on');
+  $('hud').classList.remove('on');
+  $('touch').classList.remove('on');
+  $('menu').classList.remove('off');
+  $('pops').textContent = '';
+  eggs.forEach(e => scene.remove(e.m)); eggs.length = 0;
+  targets.forEach(t => { t.active = false; t.pop = 0; t.g.visible = false; });
+  pos.set(0, height(0, 0) + 24, 0); vel.set(0, 0, 0);
+  combo = 1;
+  if (ac && ac.resume) ac.resume();
+  $('start').focus();
+}
+$('pauseBtn').addEventListener('click', () => setPaused(true));
+$('resume').addEventListener('click', () => setPaused(false));
+$('toMenu').addEventListener('click', toMenu);
+addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
+
 function start() {
+  clearTimeout(waveTimer);
+  paused = false;
+  $('pause').classList.remove('on');
   initAudio();
   score = 0; combo = 1; wave = 1;
   newWind();
@@ -752,13 +861,20 @@ $('start').addEventListener('click', start);
 addEventListener('keydown', e => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'PageUp', 'PageDown'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
+  if ((e.code === 'Escape' || e.code === 'KeyP') && state === 'play') { setPaused(!paused); return; }
+  if (paused) return;
   keys[e.code] = true;
   if (e.code === 'Space') dropEgg();
   if (e.code === 'KeyG') { retro = !retro; resize(); }
   if (e.code === 'Enter' && state === 'menu') start();
+  if (state === 'menu' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+    const keys2 = Object.keys(WHO).filter(k => models[k]);
+    const i = keys2.indexOf(who), n = keys2.length;
+    if (n > 1) choose(keys2[(i + (e.code === 'ArrowRight' ? 1 : n - 1)) % n]);
+  }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; setPaused(true); });
 
 // touch: stick for fly/turn, buttons for climb, descend, egg
 {
@@ -790,13 +906,23 @@ function ready() {
   pos.set(0, height(0, 0) + 24, 0);
   const b = $('start'); b.disabled = false; b.textContent = 'Start';
 }
-try {
-  const bin = atob(window.CHICKEN_GLB), buf = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-  new THREE.GLTFLoader().parse(buf.buffer, '',
-    g => { useModel(g.scene); ready(); },
-    () => { fallbackModel(); ready(); });
-} catch (e) { fallbackModel(); ready(); }
+{
+  const sources = [['classic', window.CHICKEN_GLB], ['silkie', window.SILKIE_GLB]].filter(x => x[1]);
+  let left = sources.length;
+  const done = () => {
+    if (--left > 0) return;
+    if (Object.keys(models).length) choose(who); else fallbackModel();
+    ready();
+  };
+  if (!left) { left = 1; done(); }
+  for (const [key, b64] of sources) {
+    try {
+      const bin = atob(b64), buf = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+      new THREE.GLTFLoader().parse(buf.buffer, '', g => { addModel(key, g.scene); done(); }, done);
+    } catch (e) { done(); }
+  }
+}
 
 requestAnimationFrame(frame);
 }

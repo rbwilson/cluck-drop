@@ -1,6 +1,6 @@
 # Cluck Drop
 
-An N64-style 3D browser game. Fly a quadcopter with a chicken in an aviator cap strapped underneath, and drop egg bombs on bullseye targets across a low-poly landscape of hills, mesas and a lake.
+An N64-style 3D browser game. Fly a quadcopter with a chicken strapped underneath, and drop egg bombs on bullseye targets across a low-poly landscape of hills, mesas and a lake.
 
 **Play it:** https://rbwilson.github.io/cluck-drop/
 
@@ -12,9 +12,15 @@ An N64-style 3D browser game. Fly a quadcopter with a chicken in an aviator cap 
 | ← → | Turn left / right |
 | W S (or Q E) | Climb / descend |
 | Space | Drop an egg |
+| Esc or P | Pause (resume or quit to the main menu) |
 | G | Retro low resolution on / off |
 
-On a phone or tablet, use the on-screen stick and the climb, descend and EGG buttons.
+On the main menu, ← → pick your flyer:
+
+- **Captain Cluck**: a white hen in an aviator cap and goggles.
+- **Midnight**: a fluffy black silkie with a pom-pom crest and a red scarf.
+
+On a phone or tablet, use the on-screen stick and the climb, descend and EGG buttons, and the II button to pause. The game also pauses when you switch tabs.
 
 - Hit the yellow centre of a bullseye for 100 points. Hits in a row build a combo of up to ×5.
 - Clear all eight targets to start the next wave.
@@ -25,9 +31,9 @@ On a phone or tablet, use the on-screen stick and the climb, descend and EGG but
 ## Files
 
 - `index.html`: the whole game (Three.js, loaded from a CDN).
-- `chicken_copter.js`: the player model, a binary glTF encoded as base64 so the game also works when `index.html` is opened straight from disk.
-- `chicken_copter.glb`: the same model as a plain glTF file.
-- `chicken_copter.py`: the Blender script that builds the model. Run it in Blender's Scripting tab.
+- `chicken_copter.js`, `chicken_silkie.js`: the two player models (Captain Cluck and Midnight), binary glTF encoded as base64 so the game also works when `index.html` is opened straight from disk.
+- `chicken_copter.glb`, `chicken_silkie.glb`: the same models as plain glTF files.
+- `chicken_copter.py`: the Blender script that builds the models. Run it in Blender's Scripting tab. Set `CHARACTER` at the top to `"classic"` or `"silkie"`.
 
 ## Run it locally
 
@@ -42,8 +48,8 @@ Then visit http://localhost:8000. An internet connection is needed for the 3D li
 ## Updating the model
 
 1. Change `chicken_copter.py` and run it in Blender, or edit the model by hand.
-2. Export as glTF Binary (`.glb`) to `chicken_copter.glb`.
-3. Rebuild the JavaScript wrapper:
+2. Export as glTF Binary (`.glb`) to `chicken_copter.glb` (or `chicken_silkie.glb`). The script places Midnight 2.2 m to the side so both fit in one scene; set `SIDE_X_OVERRIDE = 0.0` before running it for the export.
+3. Rebuild the JavaScript wrapper (for Midnight, swap in `chicken_silkie` and `SILKIE_GLB`):
 
 ```bash
 python3 -c "import base64; d=open('chicken_copter.glb','rb').read(); open('chicken_copter.js','w').write('// Chicken Copter model (binary glTF exported from Blender), base64-encoded\nwindow.CHICKEN_GLB=\"'+base64.b64encode(d).decode()+'\";\n')"

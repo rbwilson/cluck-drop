@@ -1,10 +1,14 @@
 """
 Chicken Copter: an N64-style low-poly chicken strapped under a quadcopter.
 
-How to use: in Blender, open the Scripting workspace, click New, paste this
-whole file, then press Run Script (Alt+P). It builds everything in a
-collection called "ChickenCopter"; running it again replaces that collection
-and touches nothing else in your scene.
+How to use: in Blender, open the Scripting workspace, open this file in the
+Text Editor, choose a CHARACTER below, then press Run Script (Alt+P).
+
+Each character builds into its own collection, standing side by side:
+  "classic"  ChickenCopter          a white hen in a leather aviator cap
+  "silkie"   ChickenCopter_Silkie   Midnight, a fluffy black silkie in a red scarf
+Running the script again replaces only that character's collection and
+touches nothing else in your scene.
 
 Blender's front view looks along +Y, so the model faces -Y.
 Works in Blender 4.x and 5.x.
@@ -12,7 +16,11 @@ Works in Blender 4.x and 5.x.
 import bpy
 import math
 
-COL_NAME = "ChickenCopter"
+# Which character to build: "classic" or "silkie".
+CHARACTER = globals().get("CHARACTER_OVERRIDE", "silkie")
+COL_NAME = {"classic": "ChickenCopter", "silkie": "ChickenCopter_Silkie"}[CHARACTER]
+# Where the character stands, so both fit in one scene. The game ignores this.
+SIDE_X = globals().get("SIDE_X_OVERRIDE", {"classic": 0.0, "silkie": 2.2}[CHARACTER])
 # N64 colours were bright and flat. Blender's default view transform (AgX or
 # Filmic) washes them out, so switch the scene to Standard. Set to False to
 # leave your colour settings alone.
@@ -76,6 +84,25 @@ FEATHERS = pixel_image("N64_Feathers", [
     "wwgwwwgwwwgwwwgw",
 ], {'w': rgb('#fbf7ec'), 'g': rgb('#d9d0bd')})
 
+FLUFF = pixel_image("N64_SilkieFluff", [
+    "bbbbsbbbbbbbbsbb",
+    "bbbsbbbbbbbbsbbb",
+    "bbbbbbbhbbbbbbbb",
+    "bbbbbbhbbbbbbbbb",
+    "sbbbbbbbbbbsbbbb",
+    "bbbbbbbbbbsbbbbh",
+    "bbbhbbbbbbbbbbhb",
+    "bbhbbbbsbbbbbbbb",
+    "bbbbbbsbbbbbbbbb",
+    "bbbbbbbbbbbhbbbb",
+    "bsbbbbbbbbhbbbbb",
+    "sbbbbbbbbbbbbbsb",
+    "bbbbbhbbbbbbbsbb",
+    "bbbbhbbbbsbbbbbb",
+    "bbbbbbbbsbbbbbbb",
+    "bbbbbbbbbbbbbbbb",
+], {'b': rgb('#1e1f29'), 's': rgb('#2c3346'), 'h': rgb('#3e4a63')})
+
 PANEL = pixel_image("N64_Panel", [
     "dddddddddddddddd",
     "drllllllllllllrd",
@@ -126,6 +153,15 @@ M = {
     'beak': material("Chicken_Beak", '#f6a21a'),
     'eye': material("Chicken_EyeWhite", '#ffffff'),
     'pupil': material("Chicken_Pupil", '#111111', rough=0.3),
+    'fluff': material("Silkie_Fluff", '#1e1f29', FLUFF),
+    'crest': material("Silkie_Crest", '#2a2c3a', FLUFF),
+    'mulberry': material("Silkie_Mulberry", '#7a1f3d'),
+    'slate': material("Silkie_Slate", '#5a6a86', rough=0.6),
+    'legs': material("Silkie_Legs", '#3a3f52'),
+    'earlobe': material("Silkie_Earlobe", '#3fc7d6', rough=0.5),
+    'blush': material("Silkie_Blush", '#e57ea0'),
+    'shine': material("Silkie_EyeShine", '#ffffff', emit=2.0),
+    'scarf': material("Silkie_Scarf", '#e8412c', rough=0.7),
     'leather': material("Harness_Leather", '#6b3f1f'),
     'brass': material("Harness_Brass", '#e0b030', rough=0.4),
     'cap': material("Aviator_Cap", '#8a5a2b', rough=0.8),
@@ -233,7 +269,7 @@ def drive(ob, path, index, expr):
 R90 = math.pi / 2
 
 # ---------------------------------------------------------------- copter
-rig = empty("ChickenCopter", (0, 0, 0))
+rig = empty(COL_NAME, (0, 0, 0))
 copter = empty("Copter", (0, 0, 0.52), rig)
 
 box("Copter_Plate", (0, 0, 0.52), (0.46, 0.58, 0.1), M['panel'], copter)
@@ -273,77 +309,168 @@ for i, (x, y) in enumerate(MOTORS):
 # ---------------------------------------------------------------- chicken
 chick = empty("Chicken", (0, 0, 0.12), rig)
 
-sphere("Chicken_Body", (0, 0, 0.12), 0.32, (0.9, 1.15, 0.92), M['feather'], chick)
-sphere("Chicken_Chest", (0, -0.24, 0.07), 0.2, (1, 0.9, 1.05), M['feather'], chick,
-       seg=8, rings=6)
-sphere("Chicken_Head", (0, -0.36, 0.34), 0.17, (1, 1, 1.08), M['feather'], chick)
 
-# comb: three bumps, N64 chunky
-for k, (y, z, r) in enumerate([(-0.3, 0.55, 0.055), (-0.37, 0.58, 0.065),
-                               (-0.44, 0.55, 0.055)]):
-    sphere(f"Chicken_Comb.{k}", (0, y, z), r, (0.6, 1, 1.1), M['red'], chick,
+def legs_and_wings(wing_mat, leg_mat, fluffy=False):
+    """Flapping wings on shoulder hinges, and dangling legs with toes."""
+    for s, side in ((1, "L"), (-1, "R")):
+        pivot = empty(f"Wing_Pivot.{side}", (0.26 * s, -0.04, 0.2), chick)
+        if fluffy:
+            sphere(f"Chicken_Wing.{side}", (0.31 * s, 0.02, 0.1), 0.23, (0.32, 0.85, 0.6),
+                   wing_mat, pivot, seg=7, rings=5, smooth=False, rot=(0.35, 0, 0))
+            for k, (y, z) in enumerate(((-0.12, 0.2), (0.14, 0.02))):
+                sphere(f"Chicken_WingPuff.{side}.{k}", (0.35 * s, y, z), 0.09,
+                       (0.7, 1, 1), wing_mat, pivot, seg=6, rings=4, smooth=False)
+        else:
+            sphere(f"Chicken_Wing.{side}", (0.31 * s, 0.02, 0.1), 0.24, (0.28, 0.85, 0.55),
+                   wing_mat, pivot, seg=8, rings=6, rot=(0.35, 0, 0))
+        drive(pivot, "rotation_euler", 1, f"{s}*(0.15+0.35*sin(frame*0.6))")
+
+        leg = cyl(f"Chicken_Leg.{side}", (0.11 * s, 0.03, -0.27), 0.022, 0.3, leg_mat,
+                  chick, verts=6)
+        for t, a in enumerate((-0.5, 0, 0.5)):
+            box(f"Chicken_Toe.{side}.{t}",
+                (0.11 * s + math.sin(a) * 0.05, 0.03 - math.cos(a) * 0.05, -0.42),
+                (0.025, 0.11, 0.02), leg_mat, chick, rot=(0.6, 0, -a))
+        if fluffy:  # silkies have feathered legs and feet
+            sphere(f"Silkie_LegFluff.{side}", (0.11 * s, 0.03, -0.2), 0.075,
+                   (1, 1, 1.3), M['fluff'], chick, seg=6, rings=4, smooth=False)
+            sphere(f"Silkie_FootFluff.{side}", (0.15 * s, 0.07, -0.38), 0.05,
+                   (1, 1.2, 0.8), M['fluff'], chick, seg=6, rings=4, smooth=False)
+        drive(leg, "rotation_euler", 0, f"0.08*sin(frame*0.2+{s})")
+
+
+def harness():
+    """Two leather belly straps up to the plate, with brass buckles."""
+    for k, y in enumerate((-0.12, 0.16)):
+        torus(f"Harness_Strap.{k}", (0, y, 0.15), 0.33, 0.028, M['leather'], chick,
+              rot=(R90, 0, 0), scale=(0.92, 1.0, 1.0), seg=14)
+        box(f"Harness_Buckle.{k}", (0.3, y, 0.1), (0.03, 0.09, 0.08), M['brass'], chick)
+        for s in (1, -1):
+            box(f"Harness_Riser.{k}.{s}", (0.14 * s, y, 0.43), (0.05, 0.06, 0.12),
+                M['leather'], chick, rot=(0, -0.45 * s, 0))
+    box("Harness_Spine", (0, 0.02, 0.44), (0.07, 0.42, 0.03), M['leather'], chick)
+
+
+def build_classic():
+    sphere("Chicken_Body", (0, 0, 0.12), 0.32, (0.9, 1.15, 0.92), M['feather'], chick)
+    sphere("Chicken_Chest", (0, -0.24, 0.07), 0.2, (1, 0.9, 1.05), M['feather'], chick,
+           seg=8, rings=6)
+    sphere("Chicken_Head", (0, -0.36, 0.34), 0.17, (1, 1, 1.08), M['feather'], chick)
+
+    # comb: three bumps, N64 chunky
+    for k, (y, z, r) in enumerate([(-0.3, 0.55, 0.055), (-0.37, 0.58, 0.065),
+                                   (-0.44, 0.55, 0.055)]):
+        sphere(f"Chicken_Comb.{k}", (0, y, z), r, (0.6, 1, 1.1), M['red'], chick,
+               seg=6, rings=4)
+    cone("Chicken_Beak", (0, -0.55, 0.32), 0.06, 0.15, M['beak'], chick,
+         rot=(R90, 0, 0))
+    sphere("Chicken_Wattle", (0, -0.5, 0.23), 0.045, (0.7, 0.8, 1.4), M['red'], chick,
            seg=6, rings=4)
-cone("Chicken_Beak", (0, -0.55, 0.32), 0.06, 0.15, M['beak'], chick,
-     rot=(R90, 0, 0))
-sphere("Chicken_Wattle", (0, -0.5, 0.23), 0.045, (0.7, 0.8, 1.4), M['red'], chick,
-       seg=6, rings=4)
+    for s, side in ((1, "L"), (-1, "R")):
+        sphere(f"Chicken_Eye.{side}", (0.11 * s, -0.48, 0.38), 0.045, mat=M['eye'],
+               parent=chick, seg=8, rings=5)
+        sphere(f"Chicken_Pupil.{side}", (0.12 * s, -0.515, 0.385), 0.022,
+               mat=M['pupil'], parent=chick, seg=6, rings=4)
+    legs_and_wings(M['feather'], M['beak'])
 
-for s, side in ((1, "L"), (-1, "R")):
-    sphere(f"Chicken_Eye.{side}", (0.11 * s, -0.48, 0.38), 0.045, mat=M['eye'],
-           parent=chick, seg=8, rings=5)
-    sphere(f"Chicken_Pupil.{side}", (0.12 * s, -0.515, 0.385), 0.022,
-           mat=M['pupil'], parent=chick, seg=6, rings=4)
-    # wings hinge at the shoulder so they can flap
-    pivot = empty(f"Wing_Pivot.{side}", (0.26 * s, -0.04, 0.2), chick)
-    sphere(f"Chicken_Wing.{side}", (0.31 * s, 0.02, 0.1), 0.24, (0.28, 0.85, 0.55),
-           M['feather'], pivot, seg=8, rings=6, rot=(0.35, 0, 0))
-    drive(pivot, "rotation_euler", 1, f"{s}*(0.15+0.35*sin(frame*0.6))")
+    # leather aviator cap, tipped back so it clears the eyes
+    cap_c, cap_tilt = (0, -0.36, 0.36), -0.35
+    cap = sphere("Aviator_Cap", cap_c, 0.195, (1, 1, 1), M['cap'], chick,
+                 seg=12, rings=8, rot=(cap_tilt, 0, 0))
+    cut_below(cap, -0.01)
+    torus("Aviator_Trim", cap_c, 0.193, 0.028, M['fleece'], chick,
+          rot=(cap_tilt, 0, 0), seg=14, mseg=5, smooth=True)
+    torus("Goggle_Band", (0, -0.36, 0.41), 0.19, 0.014, M['leather'], chick,
+          rot=(cap_tilt - 0.3, 0, 0), seg=14)
+    for s, side in ((1, "L"), (-1, "R")):
+        sphere(f"Aviator_EarFlap.{side}", (0.17 * s, -0.34, 0.29), 0.1,
+               (0.32, 0.75, 1.1), M['cap'], chick, seg=8, rings=6)
+        sphere(f"Aviator_FlapTrim.{side}", (0.175 * s, -0.34, 0.2), 0.05,
+               (0.5, 1.2, 0.6), M['fleece'], chick, seg=8, rings=5)
+        torus(f"Goggle_Rim.{side}", (0.075 * s, -0.515, 0.47), 0.06, 0.018,
+              M['brass'], chick, rot=(0.96, 0, 0.3 * s), seg=10)
+        cyl(f"Goggle_Glass.{side}", (0.075 * s, -0.515, 0.47), 0.052, 0.014,
+            M['glass'], chick, verts=10, rot=(0.96, 0, 0.3 * s))
+    box("Goggle_Bridge", (0, -0.535, 0.47), (0.05, 0.02, 0.02), M['brass'], chick,
+        rot=(0.96, 0, 0))
 
-    # dangling legs and feet
-    cyl(f"Chicken_Leg.{side}", (0.11 * s, 0.03, -0.27), 0.022, 0.3, M['beak'],
-        chick, verts=6)
-    for t, a in enumerate((-0.5, 0, 0.5)):
-        box(f"Chicken_Toe.{side}.{t}",
-            (0.11 * s + math.sin(a) * 0.05, 0.03 - math.cos(a) * 0.05, -0.42),
-            (0.025, 0.11, 0.02), M['beak'], chick, rot=(0.6, 0, -a))
-    drive(bpy.data.objects[f"Chicken_Leg.{side}"], "rotation_euler", 0,
-          f"0.08*sin(frame*0.2+{s})")
+    for k, (x, ry) in enumerate([(-0.07, -0.25), (0, 0), (0.07, 0.25)]):
+        cone(f"Chicken_Tail.{k}", (x, 0.38, 0.36), 0.09, 0.32, M['feather'], chick,
+             verts=4, rot=(-0.55, ry, 0))
+    harness()
 
-# leather aviator cap, tipped back so it clears the eyes
-CAP_C, CAP_TILT = (0, -0.36, 0.36), -0.35
-cap = sphere("Aviator_Cap", CAP_C, 0.195, (1, 1, 1), M['cap'], chick,
-             seg=12, rings=8, rot=(CAP_TILT, 0, 0))
-cut_below(cap, -0.01)
-torus("Aviator_Trim", CAP_C, 0.193, 0.028, M['fleece'], chick,
-      rot=(CAP_TILT, 0, 0), seg=14, mseg=5, smooth=True)
-torus("Goggle_Band", (0, -0.36, 0.41), 0.19, 0.014, M['leather'], chick,
-      rot=(CAP_TILT - 0.3, 0, 0), seg=14)
-for s, side in ((1, "L"), (-1, "R")):
-    sphere(f"Aviator_EarFlap.{side}", (0.17 * s, -0.34, 0.29), 0.1,
-           (0.32, 0.75, 1.1), M['cap'], chick, seg=8, rings=6)
-    sphere(f"Aviator_FlapTrim.{side}", (0.175 * s, -0.34, 0.2), 0.05,
-           (0.5, 1.2, 0.6), M['fleece'], chick, seg=8, rings=5)
-    torus(f"Goggle_Rim.{side}", (0.075 * s, -0.515, 0.47), 0.06, 0.018,
-          M['brass'], chick, rot=(0.96, 0, 0.3 * s), seg=10)
-    cyl(f"Goggle_Glass.{side}", (0.075 * s, -0.515, 0.47), 0.052, 0.014,
-        M['glass'], chick, verts=10, rot=(0.96, 0, 0.3 * s))
-box("Goggle_Bridge", (0, -0.535, 0.47), (0.05, 0.02, 0.02), M['brass'], chick,
-    rot=(0.96, 0, 0))
 
-# tail feathers
-for k, (x, ry) in enumerate([(-0.07, -0.25), (0, 0), (0.07, 0.25)]):
-    cone(f"Chicken_Tail.{k}", (x, 0.38, 0.36), 0.09, 0.32, M['feather'], chick,
-         verts=4, rot=(-0.55, ry, 0))
+def build_silkie():
+    """Midnight: a round, fluffy black silkie with a pom-pom crest."""
+    body_c = (0, 0, 0.12)
+    sphere("Chicken_Body", body_c, 0.31, (0.92, 1.12, 0.92), M['fluff'], chick)
+    # fluff: low-poly puffs scattered over the body on a golden spiral
+    n = 26
+    for k in range(n):
+        z = 1 - 2 * (k + 0.5) / n
+        r = math.sqrt(1 - z * z)
+        a = k * 2.39996
+        dx, dy, dz = math.cos(a) * r, math.sin(a) * r, z
+        if dy < -0.55 and dz > 0.25:
+            continue  # leave room for the head
+        sphere(f"Silkie_Puff.{k}",
+               (body_c[0] + dx * 0.27, body_c[1] + dy * 0.33, body_c[2] + dz * 0.27),
+               0.1 + 0.03 * ((k * 7) % 3) / 2, (1, 1, 1), M['fluff'], chick,
+               seg=6, rings=4, smooth=False)
 
-# harness: two leather belly straps up to the plate, brass buckles
-for k, y in enumerate((-0.12, 0.16)):
-    torus(f"Harness_Strap.{k}", (0, y, 0.15), 0.33, 0.028, M['leather'], chick,
-          rot=(R90, 0, 0), scale=(0.92, 1.0, 1.0), seg=14)
-    box(f"Harness_Buckle.{k}", (0.3, y, 0.1), (0.03, 0.09, 0.08), M['brass'], chick)
-    for s in (1, -1):
-        box(f"Harness_Riser.{k}.{s}", (0.14 * s, y, 0.43), (0.05, 0.06, 0.12),
-            M['leather'], chick, rot=(0, -0.45 * s, 0))
-box("Harness_Spine", (0, 0.02, 0.44), (0.07, 0.42, 0.03), M['leather'], chick)
+    head_c = (0, -0.36, 0.36)
+    sphere("Chicken_Head", head_c, 0.2, (1, 1, 1), M['fluff'], chick)
+    # the famous silkie pom-pom crest
+    sphere("Silkie_Crest", (0, -0.34, 0.57), 0.18, (1.15, 1.05, 0.85), M['crest'], chick,
+           seg=8, rings=6, smooth=False)
+    for k in range(8):
+        a = k * 2 * math.pi / 8
+        sphere(f"Silkie_CrestPuff.{k}",
+               (math.cos(a) * 0.17, -0.34 + math.sin(a) * 0.15, 0.55 + 0.04 * (k % 2)),
+               0.095, (1, 1, 1), M['crest'], chick, seg=6, rings=4, smooth=False)
+    sphere("Silkie_CrestTop", (0, -0.33, 0.7), 0.1, (1, 1, 0.9), M['crest'], chick,
+           seg=6, rings=4, smooth=False)
+    sphere("Silkie_Fringe", (0, -0.5, 0.49), 0.09, (1.5, 0.8, 0.75), M['crest'], chick,
+           seg=6, rings=4, smooth=False)
+
+    # face: big sparkly eyes peeking out under the crest
+    for s, side in ((1, "L"), (-1, "R")):
+        sphere(f"Chicken_Eye.{side}", (0.1 * s, -0.52, 0.38), 0.055, mat=M['eye'],
+               parent=chick, seg=10, rings=6)
+        sphere(f"Chicken_Pupil.{side}", (0.105 * s, -0.565, 0.385), 0.033,
+               mat=M['pupil'], parent=chick, seg=8, rings=5)
+        sphere(f"Silkie_EyeShine.{side}", (0.09 * s, -0.598, 0.405), 0.019,
+               mat=M['shine'], parent=chick, seg=6, rings=4)
+        sphere(f"Silkie_Blush.{side}", (0.15 * s, -0.5, 0.3), 0.05, (0.55, 0.4, 0.35),
+               M['blush'], chick, seg=8, rings=5)
+        sphere(f"Silkie_Earlobe.{side}", (0.19 * s, -0.38, 0.32), 0.035,
+               (0.5, 1, 1.2), M['earlobe'], chick, seg=6, rings=4)
+    sphere("Silkie_Comb", (0, -0.585, 0.45), 0.04, (1, 0.8, 0.7), M['mulberry'], chick,
+           seg=6, rings=4, smooth=False)
+    cone("Chicken_Beak", (0, -0.6, 0.34), 0.05, 0.12, M['slate'], chick,
+         rot=(R90, 0, 0))
+    sphere("Chicken_Wattle", (0, -0.57, 0.27), 0.028, (0.8, 0.8, 1.2), M['mulberry'],
+           chick, seg=6, rings=4)
+
+    # red pilot's scarf, its ends fluttering in the prop wash
+    torus("Silkie_Scarf", (0, -0.28, 0.23), 0.17, 0.045, M['scarf'], chick,
+          rot=(0.35, 0, 0), seg=12, mseg=5, smooth=True)
+    for k, (x, y, z, sy) in enumerate(((0.12, -0.08, 0.27, 0.2), (0.16, 0.1, 0.3, 0.17))):
+        end = box(f"Silkie_ScarfEnd.{k}", (x, y, z), (0.08, sy, 0.02), M['scarf'], chick,
+                  rot=(0.25, 0.3, -0.25))
+        drive(end, "rotation_euler", 0, f"0.25+0.2*sin(frame*0.9+{k * 1.7})")
+
+    # pom-pom tail
+    for k, (x, y, z, r) in enumerate(((0, 0.38, 0.34, 0.13), (0.09, 0.34, 0.27, 0.1),
+                                      (-0.09, 0.34, 0.27, 0.1))):
+        sphere(f"Chicken_Tail.{k}", (x, y, z), r, (1, 1, 1), M['fluff'], chick,
+               seg=7, rings=5, smooth=False)
+
+    legs_and_wings(M['fluff'], M['legs'], fluffy=True)
+    harness()
+
+
+{"classic": build_classic, "silkie": build_silkie}[CHARACTER]()
 
 # chicken bob, as if hanging in the airflow
 drive(chick, "location", 2, "0.12+0.015*sin(frame*0.15)")
@@ -353,6 +480,8 @@ drive(chick, "rotation_euler", 0, "0.05*sin(frame*0.15+1)")
 bpy.ops.object.select_all(action='DESELECT')
 rig.select_set(True)
 vl.objects.active = rig
+
+rig.location.x = SIDE_X
 
 scene = bpy.context.scene
 scene.frame_start, scene.frame_end = 1, 120
@@ -386,4 +515,4 @@ if SHOW_IT:
             print("Could not start playback:", e)
         break
 
-print("Chicken Copter built: %d objects in '%s'" % (len(col.all_objects), COL_NAME))
+print("Chicken Copter built (%s): %d objects in '%s'" % (CHARACTER, len(col.all_objects), COL_NAME))
