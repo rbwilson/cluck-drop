@@ -28,6 +28,9 @@ On a phone or tablet, use the on-screen stick and the climb, descend and EGG but
 - Tractors tow bonus targets worth double points. Aim ahead of them.
 - Wind pushes falling eggs and gets stronger each wave. The arrow under the radar shows which way it blows.
 - Golden eggs score triple.
+- **Scarecrows** stand in the fields and turn to watch you when you fly low. Egg one for 75 points and watch its hat fly off.
+- **Foxes** sneak across the map toward your coop (orange triangles on the radar). Egg one to chase it off for 150 points. If a fox reaches the coop it steals an egg and you lose 100 points. More foxes come in later waves.
+- **People** wander the fields and the farm, and wave when you fly by. Don't egg them: it costs 50 points and your combo. The aim ring turns red when an egg would hit someone. Walk past them on foot and they say hello.
 
 ## Home: the farm
 
