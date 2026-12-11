@@ -106,7 +106,7 @@ button:disabled{opacity:.6}
 <div id="menu">
   <h1 id="title" class="big ol">Cluck Drop<span>egg bombs away</span></h1>
   <div class="card">
-    <p>Drop egg bombs on every bullseye. Hit the middle and keep hitting for a combo. Egg scarecrows and tractors for bonus points, and chase foxes away before they raid your coop. Don't egg the people! Land at the farm to walk around your coop and barn.</p>
+    <p>Drop egg bombs on every bullseye. Hit the middle and keep hitting for a combo. Tractors tow bonus targets worth double, and wind pushes your eggs. Land at the farm to walk around your coop and barn.</p>
     <div class="keys">
       <span><kbd>↑</kbd> <kbd>↓</kbd></span><span>Fly forward / back</span>
       <span><kbd>←</kbd> <kbd>→</kbd></span><span>Turn left / right</span>
@@ -666,10 +666,8 @@ function stepScarecrows(h) {
   }
 }
 
-// ---- foxes: they sneak toward the coop; egg them to chase them off
+// ---- foxes: wild NPCs that roam the far fields and bolt when egged
 const foxes = [];
-let foxQueue = 0, foxTimer = 0;
-const DOOR = { x: FARM.x - 7.2, z: FARM.z };
 const furM = flat(0xe07a2c), furW = flat(0xfff6e8), furD = flat(0x3a2418);
 function makeFox() {
   const g = new THREE.Group(); scene.add(g);
@@ -683,78 +681,64 @@ function makeFox() {
     mk(new THREE.ConeGeometry(.2, .45, 4), furM, s * .27, .55, -.05, head);
     mk(B3(.12, .12, .05), furD, s * .2, .12, .41, head);
   }
-  const loot = mk(eggG2(), furW, 0, -.3, .95, head); loot.rotation.x = Math.PI / 2; loot.visible = false;
   const tail = new THREE.Group(); tail.position.set(0, 1.55, -1.1); g.add(tail);
   mk(new THREE.IcosahedronGeometry(.44, 1), furM, 0, 0, -.9, tail).scale.set(1, 1, 2.2);
   mk(new THREE.IcosahedronGeometry(.3, 1), furW, 0, .02, -1.82, tail).scale.set(1, 1, 1.3);
   tail.rotation.x = .35;
   const legs = [[.3, .75, 0], [-.3, .75, Math.PI], [.3, -.75, Math.PI], [-.3, -.75, 0]].map(([x, z, ph]) => ({ o: limb(g, x, 1, z, .22, 1, .25, furD), ph }));
-  return { g, head, tail, legs, loot, ph: 0, t: 0, leg: 0, flee: false, raid: false, dx: 0, dz: 0, wp: null, speed: 4 };
+  return { g, head, tail, legs, ph: 0, flee: 0, dx: 0, dz: 0, wait: rand(0, 3), tx: 0, tz: 0, zone: null };
 }
-function spawnFox() {
-  for (let tries = 0; tries < 300; tries++) {
-    const a = rand(0, Math.PI * 2), d = rand(90, 160), x = FARM.x + Math.cos(a) * d, z = FARM.z + Math.sin(a) * d;
-    if (Math.hypot(x, z) > BOUND - 10 || isWater(x, z)) continue;
-    const wp = { x: FARM.x, z: FARM.z + (z > FARM.z ? 20 : -20) };
-    let wet = false;
-    for (let k = 1; k < 40 && !wet; k++) wet = isWater(x + (wp.x - x) * k / 40, z + (wp.z - z) * k / 40);
-    if (wet) continue;
-    const f = makeFox();
-    f.g.position.set(x, height(x, z), z); f.wp = wp; f.speed = 4 + Math.min(3, wave * .35);
-    foxes.push(f);
-    tone(900, 1500, .12, 'square', .07); tone(900, 1500, .12, 'square', .07, .16);
-    return;
-  }
+for (let tries = 0; tries < 2000 && foxes.length < 3; tries++) {
+  const x = rand(-180, 180), z = rand(-180, 180);
+  if (Math.hypot(x, z) < 60 || Math.hypot(x - FARM.x, z - FARM.z) < FARM.r + 20 || !freeSpot(x, z, 2) || foxes.some(f => Math.hypot(f.zone.x - x, f.zone.z - z) < 70)) continue;
+  const f = makeFox();
+  f.zone = { x, z, r: 22 }; f.tx = x; f.tz = z;
+  f.g.position.set(x, height(x, z), z);
+  foxes.push(f);
 }
-function clearFoxes() { foxes.forEach(f => scene.remove(f.g)); foxes.length = 0; foxQueue = 0; }
 function stepFoxes(h) {
-  if (state === 'play') { foxTimer -= h; if (foxQueue > 0 && foxTimer <= 0) { spawnFox(); foxQueue--; foxTimer = 12; } }
-  for (let i = foxes.length - 1; i >= 0; i--) {
-    const f = foxes[i], P = f.g.position;
-    f.t += h;
-    let tx, tz, spd;
-    if (f.flee || f.raid) {
-      if (f.t > 3.5) { scene.remove(f.g); foxes.splice(i, 1); continue; }
-      tx = P.x + f.dx; tz = P.z + f.dz; spd = f.flee ? 13 : 9;
-      if (f.t > 2.8) f.g.scale.setScalar(Math.max(.01, (3.5 - f.t) / .7));
-    } else {
-      const T = f.leg === 0 ? f.wp : DOOR; tx = T.x; tz = T.z; spd = f.speed;
-      if (Math.hypot(tx - P.x, tz - P.z) < 1.5) {
-        if (f.leg === 0) f.leg = 1;
-        else { raid(f); continue; }
-      }
+  for (const f of foxes) {
+    const P = f.g.position;
+    let spd = 0, dx = 0, dz = 0;
+    if (f.flee > 0) {                      // bolting away after an egg
+      f.flee -= h; spd = 12; dx = f.dx; dz = f.dz;
+      const nx = P.x + dx * spd * h, nz = P.z + dz * spd * h;
+      if (!freeSpot(nx, nz, .5)) { f.dx = -f.dz; f.dz = dx; }
+    } else if ((f.wait -= h) <= 0) {       // trotting about its patch
+      dx = f.tx - P.x; dz = f.tz - P.z;
+      const d = Math.hypot(dx, dz);
+      if (d < .6) {
+        f.wait = rand(1, 4);
+        for (let k = 0; k < 20; k++) {
+          const a = rand(0, 6.3), r = rand(0, f.zone.r), x = f.zone.x + Math.cos(a) * r, z = f.zone.z + Math.sin(a) * r;
+          if (freeSpot(x, z, 1)) { f.tx = x; f.tz = z; break; }
+        }
+        dx = dz = 0;
+      } else { spd = 3.5; dx /= d; dz /= d; }
     }
-    const dx = tx - P.x, dz = tz - P.z, d = Math.hypot(dx, dz) || 1;
-    P.x += dx / d * spd * h; P.z += dz / d * spd * h;
+    if (spd) {
+      P.x += dx * spd * h; P.z += dz * spd * h;
+      f.g.rotation.y = turnTo(f.g.rotation.y, Math.atan2(dx, dz), Math.min(1, 8 * h));
+      f.ph += spd * h * 1.7;
+    }
     P.y = height(P.x, P.z);
-    f.g.rotation.y = turnTo(f.g.rotation.y, Math.atan2(dx, dz), Math.min(1, 8 * h));
-    f.ph += spd * h * 1.7;
-    for (const l of f.legs) l.o.rotation.x = Math.sin(f.ph + l.ph) * .7;
-    f.tail.rotation.y = Math.sin(f.ph * .5) * .3;
-    f.head.position.y = 1.9 + Math.abs(Math.sin(f.ph)) * .06;
+    const stride = spd ? 1 : 0;
+    for (const l of f.legs) l.o.rotation.x += (Math.sin(f.ph + l.ph) * .7 * stride - l.o.rotation.x) * Math.min(1, 12 * h);
+    f.tail.rotation.y = Math.sin(spd ? f.ph * .5 : clock * 2) * .3;
+    // sniffing the grass while it waits
+    f.head.rotation.x += ((spd ? 0 : .35 + Math.sin(clock * 3 + P.x) * .1) - f.head.rotation.x) * Math.min(1, 5 * h);
+    f.head.position.y = 1.9 + Math.abs(Math.sin(f.ph)) * .06 * stride;
   }
-}
-function runAway(f) {
-  const P = f.g.position, dx = P.x - FARM.x, dz = P.z - FARM.z, d = Math.hypot(dx, dz) || 1;
-  f.dx = dx / d; f.dz = dz / d; f.t = 0;
-}
-function raid(f) {
-  f.raid = true; f.loot.visible = true; runAway(f);
-  const lost = Math.min(score, 100);
-  score -= lost; combo = 1;
-  banner(lost ? `A fox raided the coop! −${lost}` : 'A fox raided the coop!');
-  tone(500, 200, .4, 'square', .08);
-  updateHud();
 }
 
-// ---- people: they wander about and wave; don't egg them
+// ---- people: villagers who wander about and wave
 const people = [];
 {
   const LOOKS = [
-    { zone: { x: FARM.x + 2, z: FARM.z - 7, r: 5 }, shirt: 0xd84a3a, legs: 0x3b5ba8, hat: 'straw', skin: 0xf1c27d, sc: 1 },
-    { zone: { x: 8, z: 12, r: 9 }, shirt: 0xf28bb0, legs: 0x8a5ab8, hat: 'sun', skin: 0xc68642, sc: .95 },
-    { zone: { x: -2, z: -52, r: 9 }, shirt: 0x58b368, legs: 0x4a4a52, hat: 'cap', skin: 0x8d5524, sc: .72 },
-    { zone: { x: -30, z: 10, r: 8 }, shirt: 0x6fa8dc, legs: 0x7a5a3a, hat: 'hair', skin: 0xe0ac69, sc: 1 },
+    { zone: { x: FARM.x + 2, z: FARM.z - 7, r: 5 }, shirt: 0xd84a3a, legs: 0x3b5ba8, hat: 'straw', skin: 0xf1c27d, sc: 1, pitch: .6 },
+    { zone: { x: 8, z: 12, r: 9 }, shirt: 0xf28bb0, legs: 0x8a5ab8, hat: 'sun', skin: 0xc68642, sc: .95, pitch: 1.5 },
+    { zone: { x: -2, z: -52, r: 9 }, shirt: 0x58b368, legs: 0x4a4a52, hat: 'cap', skin: 0x8d5524, sc: .72, pitch: 2 },
+    { zone: { x: -30, z: 10, r: 8 }, shirt: 0x6fa8dc, legs: 0x7a5a3a, hat: 'hair', skin: 0xe0ac69, sc: 1, pitch: .95 },
   ];
   for (const o of LOOKS) {
     const g = new THREE.Group(), body = new THREE.Group(); g.add(body); body.scale.setScalar(o.sc); scene.add(g);
@@ -777,7 +761,7 @@ const people = [];
     const eggFace = new THREE.Group(); eggFace.position.set(0, .02, .5); head.add(eggFace); eggFace.visible = false;
     mk(new THREE.CircleGeometry(.36, 10), flat(0xfffaf0), 0, 0, .02, eggFace);
     mk(new THREE.CircleGeometry(.15, 8), flat(0xffc21a), .04, -.03, .03, eggFace);
-    const q = { g, legs, arms, head, eggFace, sc: o.sc, zone: o.zone, tx: o.zone.x, tz: o.zone.z, wait: rand(0, 2), ph: 0, angry: 0, eggT: 0, greetT: 0 };
+    const q = { g, legs, arms, head, eggFace, sc: o.sc, pitch: o.pitch, zone: o.zone, tx: o.zone.x, tz: o.zone.z, wait: rand(0, 2), ph: 0, angry: 0, eggT: 0, greetT: 0 };
     let x = o.zone.x, z = o.zone.z;
     for (let k = 0; k < 50 && !freeSpot(x, z, 1); k++) { x = o.zone.x + rand(-o.zone.r, o.zone.r); z = o.zone.z + rand(-o.zone.r, o.zone.r); }
     g.position.set(x, height(x, z), z);
@@ -827,39 +811,39 @@ function stepPeople(h) {
 }
 function stepCritters(h) { stepScarecrows(h); stepFoxes(h); stepPeople(h); }
 
-// an egg reaching a scarecrow, fox or person
+// an egg reaching a scarecrow, fox or person: they react, but the score doesn't change
 function eggHitsCritter(e) {
   const p = e.m.position;
   for (const s of scarecrows) if (s.cool <= 0 && Math.hypot(p.x - s.x, p.z - s.z) < 1.5 && p.y < s.base + 4.9 && p.y > s.base + 1) { hitScarecrow(s, e); return true; }
-  for (const f of foxes) if (!f.flee && !f.raid && Math.hypot(p.x - f.g.position.x, p.z - f.g.position.z) < 1.9 && p.y < f.g.position.y + 2.3) { hitFox(f, e); return true; }
+  for (const f of foxes) if (f.flee <= 0 && Math.hypot(p.x - f.g.position.x, p.z - f.g.position.z) < 1.9 && p.y < f.g.position.y + 2.3) { hitFox(f, e); return true; }
   for (const q of people) if (Math.hypot(p.x - q.g.position.x, p.z - q.g.position.z) < 1.1 * q.sc && p.y < q.g.position.y + 3.9 * q.sc) { hitPerson(q, e); return true; }
   return false;
 }
 function hitScarecrow(s, e) {
-  const pts = Math.round(75 * combo * (e.golden ? 3 : 1));
-  score += pts; combo = Math.min(5, combo + .5);
-  pop(e.m.position, 'Scarecrow! +' + pts, '');
-  burst(e.m.position, 18, e.golden); boom(.35); ding(false); shake = .3;
+  burst(e.m.position, 14, e.golden); boom(.3);
   s.cool = 8; s.rotV = 16;
-  updateHud();
 }
 function hitFox(f, e) {
-  const pts = Math.round(150 * combo * (e.golden ? 3 : 1));
-  score += pts; combo = Math.min(5, combo + .5);
-  pop(e.m.position, 'Fox chased off! +' + pts, 'bull');
-  burst(e.m.position, 22, e.golden); boom(.4); ding(true); shake = .4;
+  pop(e.m.position, 'Yip!', 'small');
+  burst(e.m.position, 12, e.golden); boom(.25);
   tone(1200, 1800, .1, 'square', .07); tone(1400, 2000, .1, 'square', .07, .12);
-  f.flee = true; runAway(f);
-  updateHud();
+  const P = f.g.position, dx = P.x - e.m.position.x + rand(-.3, .3), dz = P.z - e.m.position.z + rand(-.3, .3), d = Math.hypot(dx, dz) || 1;
+  f.dx = dx / d; f.dz = dz / d; f.flee = 2.5; f.wait = 0; f.tx = P.x + f.dx * 14; f.tz = P.z + f.dz * 14;
 }
 function hitPerson(q, e) {
-  const lost = Math.min(score, 50);
-  score -= lost; combo = 1;
-  pop(e.m.position, lost ? `Hey! −${lost}` : 'Hey!', 'small');
-  burst(e.m.position, 10, e.golden); boom(.2); shake = .2;
-  tone(260, 180, .14, 'square', .09); tone(240, 150, .2, 'square', .09, .16);
+  pop(V(q.g.position.x, q.g.position.y + 4.6 * q.sc, q.g.position.z), 'Hey!', '');
+  burst(e.m.position, 10, e.golden); boom(.2);
+  yell(q);
   q.angry = 2.5; q.eggT = 6;
-  updateHud();
+}
+// a spoken "Hey!" in a voice that suits the person, with a beep fallback
+function yell(q) {
+  const ss = window.speechSynthesis;
+  if (ss && window.SpeechSynthesisUtterance && !paused) {
+    const u = new SpeechSynthesisUtterance('Hey!');
+    u.pitch = q.pitch; u.rate = 1.25; u.volume = 1;
+    ss.cancel(); ss.speak(u);
+  } else { tone(260, 180, .14, 'square', .09); tone(240, 150, .2, 'square', .09, .16); }
 }
 
 // ------------------------------------------------------------ wind
@@ -1113,7 +1097,6 @@ function nextWave() {
   if (state !== 'play') return;
   wave++;
   newWind();
-  foxQueue += Math.min(4, 1 + Math.floor((wave - 1) / 2)); foxTimer = Math.min(foxTimer, 6);
   banner('Wave ' + wave);
   ding(true);
   targets.forEach(t => placeTarget(t));
@@ -1248,11 +1231,7 @@ function predict() {
   dotGeo.attributes.position.needsUpdate = true;
   dotGeo.computeBoundingSphere();
   aim.position.set(p.x, p.y + .15, p.z);
-  // red: you're about to egg a person; gold: a target, scarecrow or fox
-  const danger = people.some(q => Math.hypot(p.x - q.g.position.x, p.z - q.g.position.z) < 1.4 * q.sc + .6);
-  const bonus = scarecrows.some(c => c.cool <= 0 && Math.hypot(p.x - c.x, p.z - c.z) < 1.8) || foxes.some(f => !f.flee && !f.raid && Math.hypot(p.x - f.g.position.x, p.z - f.g.position.z) < 2.2);
-  aimM.color.set(danger ? 0xff3b30 : hitPad || bonus ? 0xffc21a : 0xffffff);
-  hitPad = hitPad || bonus;
+  aimM.color.set(hitPad ? 0xffc21a : 0xffffff);
   aim.scale.setScalar(hitPad ? 1.15 + Math.sin(clock * 10) * .1 : 1);
 }
 
@@ -1289,15 +1268,6 @@ function drawRadar() {
     const hx = c + sx, hy = c + sy;
     rc.fillStyle = '#7fd0ff'; rc.strokeStyle = '#24160c'; rc.lineWidth = 4;
     rc.beginPath(); rc.moveTo(hx, hy - 16); rc.lineTo(hx + 14, hy - 3); rc.lineTo(hx + 10, hy - 3); rc.lineTo(hx + 10, hy + 12); rc.lineTo(hx - 10, hy + 12); rc.lineTo(hx - 10, hy - 3); rc.lineTo(hx - 14, hy - 3); rc.closePath(); rc.fill(); rc.stroke();
-  }
-  for (const f of foxes) {
-    if (f.flee || f.raid) continue;
-    const dx = f.g.position.x - pos.x, dz = f.g.position.z - pos.z;
-    let sx = (dx * R.x + dz * R.z) * sc, sy = -(dx * F.x + dz * F.z) * sc;
-    const l = Math.hypot(sx, sy), m = c - 16;
-    if (l > m) { sx *= m / l; sy *= m / l; }
-    rc.fillStyle = '#ff8a1f'; rc.strokeStyle = '#24160c'; rc.lineWidth = 4;
-    rc.beginPath(); rc.moveTo(c + sx, c + sy + 11); rc.lineTo(c + sx - 12, c + sy - 9); rc.lineTo(c + sx + 12, c + sy - 9); rc.closePath(); rc.fill(); rc.stroke();
   }
   rc.fillStyle = '#fff'; rc.strokeStyle = '#24160c'; rc.lineWidth = 4;
   rc.beginPath(); rc.moveTo(c, c - 16); rc.lineTo(c + 12, c + 12); rc.lineTo(c, c + 5); rc.lineTo(c - 12, c + 12); rc.closePath(); rc.fill(); rc.stroke();
@@ -1433,7 +1403,6 @@ function resetMode() {
 }
 function toMenu() {
   paused = false;
-  clearFoxes();
   resetMode();
   clearTimeout(waveTimer);
   state = 'menu';
@@ -1472,7 +1441,6 @@ function start() {
   targets.forEach(t => placeTarget(t));
   state = 'play';
   resetMode();
-  clearFoxes(); foxQueue = 1; foxTimer = 8;
   $('menu').classList.add('off');
   $('hud').classList.add('on');
   if (matchMedia('(pointer:coarse)').matches) $('touch').classList.add('on');
