@@ -132,6 +132,10 @@ body.rec #touch{opacity:0}
 body.rec #pauseBtn{opacity:.22}
 #recBtn{margin-top:10px}
 </style>
+<!-- Vercel Web Analytics (cookieless page views). Plain-HTML setup: the script is served by Vercel once
+     Analytics is enabled for the project; when the game is opened from disk it just fails quietly. -->
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
 <div id="fade"></div>
