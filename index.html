@@ -511,37 +511,55 @@ function mergeParts(parts) {
 }
 const M4 = (x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), V(s, s, s));
 const palmGeos = ISLE ? [0, .8, 1.6, 2.4].map(lean => {
-  const parts = [], seg = new THREE.CylinderGeometry(.28, .36, 1.3, 6);
-  let x = 0, y = .6;
-  for (let k = 0; k < 6; k++) { const t = k / 5; parts.push([seg, k % 2 ? 0x9a7a52 : 0x86643e, M4(x, y, 0, 0, 0, -lean * .12 * t)]); x += lean * .12 * t * 1.2; y += 1.22; }
-  const frond = new THREE.BoxGeometry(.85, .07, 3.6); frond.translate(0, 0, 1.8);
-  for (let k = 0; k < 8; k++) parts.push([frond, [0x2f9a3a, 0x3fb548, 0x268a30][k % 3], M4(x, y, 0, .35 + (k % 2) * .25, k * Math.PI / 4)]);
-  const nut = new THREE.IcosahedronGeometry(.26, 0);
-  for (let k = 0; k < 3; k++) parts.push([nut, 0x5a3a1e, M4(x + Math.cos(k * 2.1) * .35, y - .35, Math.sin(k * 2.1) * .35)]);
+  const parts = [];
+  // a ringed trunk that thins and curves as it rises, with a flared foot
+  parts.push([new THREE.CylinderGeometry(.5, .75, .6, 7), 0x7a5a36, M4(0, .3, 0)]);
+  let x = 0, y = .55;
+  for (let k = 0; k < 7; k++) {
+    const t = k / 6, r = .46 - t * .14, tilt = -lean * .11 * t;
+    parts.push([new THREE.CylinderGeometry(r, r + .05, 1.15, 7), k % 2 ? 0x9a7a52 : 0x86643e, M4(x, y + .58, 0, 0, 0, tilt)]);
+    parts.push([new THREE.CylinderGeometry(r + .07, r + .07, .14, 7), 0x6a4a2a, M4(x, y + 1.1, 0, 0, 0, tilt)]);
+    x += Math.sin(-tilt) * 1.15; y += 1.12;
+  }
+  // fronds: each one arches out and droops, built from tapering segments
+  const greens = [0x2f9a3a, 0x3fb548, 0x268a30, 0x4cc04a];
+  const frond = (yaw, pitches, len, w0, col) => {
+    let px = x, py = y + .1, pz = 0;
+    pitches.forEach((a, j) => {
+      const w = w0 * (1 - j / (pitches.length + .5)), dx = Math.sin(yaw) * Math.cos(a), dy = -Math.sin(a), dz = Math.cos(yaw) * Math.cos(a);
+      parts.push([new THREE.BoxGeometry(w, .06, len), col, M4(px + dx * len / 2, py + dy * len / 2, pz + dz * len / 2, a, yaw)]);
+      parts.push([new THREE.BoxGeometry(.1, .1, len), 0x5a7a2a, M4(px + dx * len / 2, py + dy * len / 2 + .03, pz + dz * len / 2, a, yaw)]);   // midrib
+      px += dx * len; py += dy * len; pz += dz * len;
+    });
+  };
+  for (let k = 0; k < 9; k++) frond(k * Math.PI * 2 / 9 + (k % 2) * .15, [-.3 + (k % 3) * .1, .15, .5, .9], 1.25, 1.5, greens[k % 4]);
+  for (let k = 0; k < 3; k++) frond(k * 2.1 + .5, [-1, -.6], 1, .7, 0x5fd04a);   // young fronds pointing up
+  const nut = new THREE.IcosahedronGeometry(.3, 0);
+  for (let k = 0; k < 5; k++) parts.push([nut, k % 2 ? 0x5a3a1e : 0x6a8a2a, M4(x + Math.cos(k * 1.26) * .45, y - .3 - (k % 2) * .2, Math.sin(k * 1.26) * .45)]);
   return mergeParts(parts);
 }) : [];
 const palmM = flat(0xffffff, { vertexColors: true });
-for (let i = 0, n = 0; i < 900 && n < 170; i++) {
+for (let i = 0, n = 0; i < 900 && n < (ISLE ? 80 : 170); i++) {
   const x = rand(-220, 220), z = rand(-220, 220), y = height(x, z);
   if (Math.hypot(x, z) < 22 || Math.hypot(x - FARM.x, z - FARM.z) < FARM.r + 8 || y < WATER_Y + 1.5 || steep(x, z) || onPath(x, z, 7) || nearGondola(x, z, 6)) continue;
   n++;
-  if (ISLE && Math.random() < .8) {  // palm trees
+  if (ISLE && Math.random() < .7) {  // palm trees
     const palm = mk(palmGeos[n % 4], palmM, x, y - .3, z); palm.rotation.y = rand(0, 6.3); palm.scale.setScalar(rand(.9, 1.3));
     blockers.push({ x, z, r: 4 }); posts.push({ x, z, r: .6 });
     continue;
   }
   mk(trunkG, trunkM, x, y + 1.4, z);
   const big = rand(.8, 1.4);
-  const top = Math.random() < .6 && !SNOW ? mk(ballG, leafMs[n % 3], x, y + 4.6 * big, z) : mk(pineG, leafMs[n % 3], x, y + 5 * big, z);
+  const top = (ISLE || Math.random() < .6) && !SNOW ? mk(ballG, leafMs[n % 3], x, y + 4.6 * big, z) : mk(pineG, leafMs[n % 3], x, y + 5 * big, z);
   top.scale.setScalar(big);
   if (SNOW) mk(snowCapG, snowM, x, y + 7.2 * big, z).scale.setScalar(big);
   blockers.push({ x, z, r: 4 });
   posts.push({ x, z, r: .8 });
 }
 // Aloha Island: a fringe of palms along the beaches
-for (let i = 0, n = 0; ISLE && i < 600 && n < 70; i++) {
+for (let i = 0, n = 0; ISLE && i < 600 && n < 36; i++) {
   const a = rand(0, 6.3), r = COAST(a) - rand(10, 24), x = Math.cos(a) * r, z = Math.sin(a) * r, y = height(x, z);
-  if (y < WATER_Y + .8 || Math.hypot(x - FARM.x, z - FARM.z) < FARM.r + 8 || onPath(x, z, 6) || posts.some(c => Math.hypot(x - c.x, z - c.z) < 5)) continue;
+  if (y < WATER_Y + .8 || Math.hypot(x - FARM.x, z - FARM.z) < FARM.r + 8 || onPath(x, z, 6) || posts.some(c => Math.hypot(x - c.x, z - c.z) < 9)) continue;
   n++;
   const palm = mk(palmGeos[n % 4], palmM, x, y - .3, z); palm.rotation.y = Math.atan2(x, z) + rand(-.6, .6); palm.scale.setScalar(rand(.9, 1.35));
   blockers.push({ x, z, r: 4 }); posts.push({ x, z, r: .6 });
@@ -716,26 +734,50 @@ const nests = [];
 
   if (SNOW) snowHome(y);
   else {
-  // ---- the coop: the chicken's house
+  // ---- the coop: the chicken's house (a thatched bamboo beach hut on Aloha Island)
   const cx = FARM.x - 13, cz = FARM.z;
+  // bamboo walls: tan canes with darker joints; thatch: layered straw
+  const bamboo = ISLE ? T(tex(64, 64, (x, w, h) => {
+    for (let i = 0; i < 8; i++) { x.fillStyle = ['#d9b56e', '#cfa95e', '#e2c07c'][i % 3]; x.fillRect(i * 8, 0, 8, h); x.fillStyle = 'rgba(80,50,20,.45)'; x.fillRect(i * 8, 0, 1, h);
+      const j = (i * 23) % 40 + 10; x.fillStyle = '#9a7436'; x.fillRect(i * 8 + 1, j, 7, 2); x.fillRect(i * 8 + 1, (j + 32) % 64, 7, 2); }
+  }, 3, 2)) : null;
+  const thatch = ISLE ? T(strawTex('#c99a3e', 4, 3, 140)) : null, trim = ISLE ? flat(0xd9b56e) : white;
   building({ name: 'Home', x: cx, z: cz, w: 8, d: 9, h: 3.8, door: { side: '+x', w: 2.6, h: 3.0 },
-    wall: flat(0xf4e6c8), floor: flat(0xe3c35c), roof: flat(0xd8382b) });
+    wall: ISLE ? bamboo : flat(0xf4e6c8), floor: flat(ISLE ? 0xe8d6a0 : 0xe3c35c), roof: ISLE ? thatch : flat(0xd8382b) });
   // sign over the door
   const sign = mk(new THREE.PlaneGeometry(2.6, 1), new THREE.MeshBasicMaterial({ map: labelTexture('HOME', '#7a4a24', '#ffe9a8') }), cx + 4.17, y + 3.45, cz);
   sign.rotation.y = Math.PI / 2;
   // windows on the long walls
   for (const s of [1, -1]) {
-    mk(new THREE.BoxGeometry(1.4, 1.1, .36), flat(0x9fe2ff), cx + 1.2, y + 2.1, cz + s * 4.5);
-    mk(new THREE.BoxGeometry(1.6, .14, .4), white, cx + 1.2, y + 2.7, cz + s * 4.5);
-    mk(new THREE.BoxGeometry(1.6, .14, .4), white, cx + 1.2, y + 1.5, cz + s * 4.5);
+    mk(new THREE.BoxGeometry(1.4, 1.1, .36), flat(ISLE ? 0x3a2a1a : 0x9fe2ff), cx + 1.2, y + 2.1, cz + s * 4.5);
+    mk(new THREE.BoxGeometry(1.6, .14, .4), trim, cx + 1.2, y + 2.7, cz + s * 4.5);
+    mk(new THREE.BoxGeometry(1.6, .14, .4), trim, cx + 1.2, y + 1.5, cz + s * 4.5);
+  }
+  if (ISLE) {
+    // a plank deck at the door, tiki torches either side, surfboards against the wall and a shaggy thatch fringe
+    for (let k = 0; k < 6; k++) mk(new THREE.BoxGeometry(2.6, .16, .9), flat(k % 2 ? 0xa8743e : 0x9a6a36), cx + 5.4, y + .08, cz - 2.5 + k * 1);
+    for (const s of [1, -1]) {
+      mk(new THREE.CylinderGeometry(.1, .13, 2.6, 6), flat(0x6a4426), cx + 6.9, y + 1.3, cz + s * 3.1);
+      mk(new THREE.CylinderGeometry(.22, .14, .45, 6), flat(0x3a2a1a), cx + 6.9, y + 2.75, cz + s * 3.1);
+      mk(new THREE.ConeGeometry(.2, .55, 5), new THREE.MeshBasicMaterial({ color: 0xff8a1a }), cx + 6.9, y + 3.2, cz + s * 3.1);
+      posts.push({ x: cx + 6.9, z: cz + s * 3.1, r: .4 });
+    }
+    [[0xff6f61, -1.8], [0x2ec4b6, -.4], [0xffd23a, 1]].forEach(([c, ox]) => {
+      const b = mk(new THREE.BoxGeometry(.7, 3, .12), flat(c), cx + ox, y + 1.45, cz + 4.75);
+      b.rotation.x = -.18; b.rotation.z = (ox + .4) * .06;
+      mk(new THREE.BoxGeometry(.12, 2.6, .14), flat(0xffffff), cx + ox, y + 1.45, cz + 4.78).rotation.x = -.18;
+    });
+    for (const s of [1, -1]) {   // fringe of straw hanging under the eaves
+      const f = mk(new THREE.BoxGeometry(9.6, .5, .5), thatch, cx, y + 3.75, cz + s * 5); f.rotation.x = s * .35;
+    }
   }
   // the doorway: dark inside; walking in fades to the room (farmRooms)
   mk(new THREE.PlaneGeometry(2.6, 3), new THREE.MeshBasicMaterial({ color: 0x2b1d12 }), cx + 3.8, y + 1.5, cz).rotation.y = Math.PI / 2;
 
   // ---- the barn
-  const bx = FARM.x + 15, bz = FARM.z, red = flat(0xb8322a);
+  const bx = FARM.x + 15, bz = FARM.z, red = flat(ISLE ? 0x3f9a9a : 0xb8322a);
   building({ name: 'Barn', x: bx, z: bz, w: 13, d: 15, h: 6.5, door: { side: '-x', w: 5, h: 5.2 },
-    wall: red, floor: flat(0xcfa95a), roof: flat(0x7d848c) });
+    wall: red, floor: flat(0xcfa95a), roof: ISLE ? thatch : flat(0x7d848c) });
   for (const [ox, oz] of [[-6.5, -7.5], [-6.5, 7.5], [6.5, -7.5], [6.5, 7.5]]) mk(new THREE.BoxGeometry(.4, 6.5, .4), white, bx + ox, y + 3.25, bz + oz);
   for (const s of [1, -1]) {
     mk(new THREE.BoxGeometry(.4, 5.2, .3), white, bx - 6.7, y + 2.6, bz + s * 2.55);
@@ -746,13 +788,25 @@ const nests = [];
     walls.push({ x0: bx - 7, x1: bx - 6.65, z0: bz + s * 3.9 - 1.3, z1: bz + s * 3.9 + 1.3 });
   }
   mk(new THREE.BoxGeometry(.4, .3, 5.4), white, bx - 6.7, y + 5.3, bz);
-  const bsign = mk(new THREE.PlaneGeometry(3.2, 1.1), new THREE.MeshBasicMaterial({ map: labelTexture('BARN', '#fff8e8', '#b8322a') }), bx - 6.67, y + 5.95, bz);
+  const bsign = mk(new THREE.PlaneGeometry(3.2, 1.1), new THREE.MeshBasicMaterial({ map: labelTexture('BARN', '#fff8e8', ISLE ? '#2f7a7a' : '#b8322a') }), bx - 6.67, y + 5.95, bz);
   bsign.rotation.y = -Math.PI / 2;
   mk(new THREE.PlaneGeometry(5, 5.2), new THREE.MeshBasicMaterial({ color: 0x24140c }), bx - 6.2, y + 2.6, bz).rotation.y = -Math.PI / 2;
   const hay = flat(0xe2c15a);
   farmRooms({ x: cx + 4.7, z: cz, r: 1.3, out: { x: cx + 7.4, z: cz, h: Math.PI / 2 } }, { x: bx - 7.4, z: bz, r: 2, out: { x: bx - 10.6, z: bz, h: -Math.PI / 2 } });
 
-  // yard: a few bales and a mailbox
+  // yard: a few bales and a mailbox (on the island: a beach umbrella and a lounge chair)
+  if (ISLE) {
+    const ux = FARM.x - 3, uz = FARM.z + 9.5;
+    mk(new THREE.CylinderGeometry(.07, .07, 3.2, 5), flat(0xffffff), ux, y + 1.6, uz);
+    for (let k = 0; k < 8; k++) {
+      const seg = mk(new THREE.ConeGeometry(2.2, .9, 8, 1, true, k * Math.PI / 4, Math.PI / 4), flat(k % 2 ? 0xffffff : 0xff6f61, { side: THREE.DoubleSide }), ux, y + 3.3, uz);
+    }
+    const ch = new THREE.Group(); ch.position.set(ux + 1.6, y, uz + .4); ch.rotation.y = -.5; scene.add(ch);
+    mk(new THREE.BoxGeometry(.9, .1, 1.6), flat(0x2ec4b6), 0, .45, .3, ch);
+    const back = mk(new THREE.BoxGeometry(.9, .1, 1.1), flat(0x2ec4b6), 0, .75, -.75, ch); back.rotation.x = .9;
+    for (const sx of [.4, -.4]) for (const sz of [.9, -.4]) mk(new THREE.BoxGeometry(.08, .45, .08), flat(0xffffff), sx, .22, sz, ch);
+    posts.push({ x: ux, z: uz, r: .4 }, { x: ux + 1.6, z: uz + .4, r: .9 });
+  } else
   for (const [hx, hz, ry] of [[FARM.x - 3, FARM.z + 9, .3], [FARM.x - 1.2, FARM.z + 9.8, -.2]]) { solid(new THREE.BoxGeometry(1.6, 1, 1.1), hay, hx, y + .5, hz).rotation.y = ry; }
   mk(new THREE.BoxGeometry(.15, 1.2, .15), wood, FARM.x - 6, y + .6, FARM.z - 10);
   mk(new THREE.BoxGeometry(.9, .55, .5), flat(0x3d8bd9), FARM.x - 6, y + 1.45, FARM.z - 10);
@@ -789,6 +843,13 @@ function farmRooms(coopDoor, barnDoor) {
     const view = tex(96, 64, (x, w, h) => {
       const sky = x.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#5aa2f0'); sky.addColorStop(1, '#bfe2ff'); x.fillStyle = sky; x.fillRect(0, 0, w, h);
       x.fillStyle = '#fff'; x.beginPath(); x.arc(22, 16, 6, 0, 7); x.arc(31, 14, 8, 0, 7); x.arc(40, 17, 5, 0, 7); x.fill();
+      if (ISLE) {   // the sea, a beach and a palm
+        x.fillStyle = '#2cc6bd'; x.fillRect(0, 34, w, 14); x.fillStyle = '#1a78c8'; x.fillRect(0, 34, w, 3);
+        x.fillStyle = '#f6e7b4'; x.beginPath(); x.moveTo(0, 50); x.quadraticCurveTo(48, 42, 96, 48); x.lineTo(96, 64); x.lineTo(0, 64); x.fill();
+        x.fillStyle = '#8a643e'; x.fillRect(70, 22, 3, 30); x.fillStyle = '#2f9a3a';
+        for (let k = 0; k < 5; k++) { x.save(); x.translate(71.5, 22); x.rotate(-2.4 + k * .9); x.fillRect(0, -1.5, 14, 3); x.restore(); }
+        return;
+      }
       x.fillStyle = '#6fbf44'; x.beginPath(); x.moveTo(0, 42); x.quadraticCurveTo(30, 30, 60, 40); x.quadraticCurveTo(80, 46, 96, 36); x.lineTo(96, 64); x.lineTo(0, 64); x.fill();
       x.fillStyle = '#4e9a2e'; x.beginPath(); x.moveTo(0, 52); x.quadraticCurveTo(50, 44, 96, 54); x.lineTo(96, 64); x.lineTo(0, 64); x.fill();
       x.fillStyle = '#7a4a24'; x.fillRect(74, 26, 3, 16); x.fillStyle = '#e8e8e8'; for (let k = 0; k < 4; k++) { x.save(); x.translate(75.5, 26); x.rotate(k * 1.57 + .4); x.fillRect(-1, 0, 2, 9); x.restore(); }
