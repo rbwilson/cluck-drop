@@ -187,6 +187,7 @@ body.rec #pauseBtn{opacity:.22}
     <div id="pick" role="radiogroup" aria-labelledby="pickTitle">
       <button class="who" role="radio" aria-checked="true" data-c="classic">Cluck</button>
       <button class="who" role="radio" aria-checked="false" data-c="silkie">Midnight</button>
+      <button class="who" role="radio" aria-checked="false" data-c="rooster">Rusty</button>
     </div>
     <p id="whoNote">A white hen in a leather aviator cap.</p>
     <h2 id="lvlTitle" class="big">Choose your level</h2>
@@ -213,6 +214,7 @@ body.rec #pauseBtn{opacity:.22}
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="chicken_copter.js"></script>
 <script src="chicken_silkie.js"></script>
+<script src="chicken_rooster.js"></script>
 <script src="farmer.js"></script>
 <script src="yeti.js"></script>
 <script>
@@ -1151,7 +1153,9 @@ const models = {};
 const WHO = {
   classic: 'A white hen in a leather aviator cap.',
   silkie: 'A fluffy black silkie with a pom-pom crest and a red scarf.',
+  rooster: 'A brown rooster with a big red comb, a sweeping tail and aviator shades.',
 };
+const NAMES = { classic: 'Cluck', silkie: 'Midnight', rooster: 'Rusty' };
 let who = 'classic';
 try { const w = localStorage.getItem('cluckdrop-character'); if (w && WHO[w]) who = w; } catch (e) {}
 function addModel(key, m) {
@@ -1737,7 +1741,7 @@ if (window.FARMER_GLB) {
   } catch (e) {}
 }
 function stepPeople(h) {
-  const name = who === 'silkie' ? 'Midnight' : 'Cluck';
+  const name = NAMES[who] || 'Cluck';
   for (const q of people) {
     const P = q.g.position;
     q.angry = Math.max(0, q.angry - h); q.eggT -= h; q.greetT -= h;
@@ -2743,7 +2747,7 @@ function ready() {
   const b = $('start'); b.disabled = false; b.textContent = 'Start';
 }
 {
-  const sources = [['classic', window.CHICKEN_GLB], ['silkie', window.SILKIE_GLB]].filter(x => x[1]);
+  const sources = [['classic', window.CHICKEN_GLB], ['silkie', window.SILKIE_GLB], ['rooster', window.ROOSTER_GLB]].filter(x => x[1]);
   let left = sources.length;
   const done = () => {
     if (--left > 0) return;

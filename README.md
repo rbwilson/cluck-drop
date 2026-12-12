@@ -20,6 +20,7 @@ On the main menu, ← → pick your flyer:
 
 - **Cluck**: a white hen in an aviator cap and goggles.
 - **Midnight**: a fluffy black silkie with a pom-pom crest and a red scarf.
+- **Rusty**: a brown rooster with a tall red comb, a gold hackle cape, a sweeping green-black tail, spurs and aviator shades.
 
 On a phone or tablet, use the on-screen stick and the climb, descend and EGG buttons, the LAND / FLY button, and the II button to pause. The game also pauses when you switch tabs.
 
@@ -33,7 +34,7 @@ On a phone or tablet, use the on-screen stick and the climb, descend and EGG but
 
 ## Landing
 
-Land and the copter packs away: the arms fold in, a canvas backpack's lid flips open, the copter drops inside and the lid shuts. Taking off runs it in reverse. Both Cluck and Midnight wear the pack, a small one lying flat on the back.
+Land and the copter packs away: the arms fold in, a canvas backpack's lid flips open, the copter drops inside and the lid shuts. Taking off runs it in reverse. Cluck, Midnight and Rusty all wear the pack, a small one lying flat on the back.
 
 ## Recording a video
 
@@ -85,9 +86,9 @@ Your chicken lives on a farm, marked with a house on the radar. You start the ga
 ## Files
 
 - `index.html`: the whole game (Three.js, loaded from a CDN).
-- `chicken_copter.js`, `chicken_silkie.js`: the two player models (Cluck and Midnight), binary glTF encoded as base64 so the game also works when `index.html` is opened straight from disk.
-- `chicken_copter.glb`, `chicken_silkie.glb`: the same models as plain glTF files.
-- `chicken_copter.py`: the Blender script that builds the models. Run it in Blender's Scripting tab. Set `CHARACTER` at the top to `"classic"` or `"silkie"`.
+- `chicken_copter.js`, `chicken_silkie.js`, `chicken_rooster.js`: the three player models (Cluck, Midnight and Rusty), binary glTF encoded as base64 so the game also works when `index.html` is opened straight from disk.
+- `chicken_copter.glb`, `chicken_silkie.glb`, `chicken_rooster.glb`: the same models as plain glTF files.
+- `chicken_copter.py`: the Blender script that builds the models. Run it in Blender's Scripting tab. Set `CHARACTER` at the top to `"classic"`, `"silkie"` or `"rooster"`.
 - `farmer.py`, `farmer.glb`, `farmer.js`: the farmer who wanders the yard (straw hat, grey beard, plaid shirt, suspenders and work boots). `farmer.py` builds him in Blender and exports the `.glb` itself when run from a shell.
 - `yeti.py`, `yeti.glb`, `yeti.js`: the yeti in the ice cave (shaggy white fur, blue-grey face, hands and feet, fangs and a jaw that drops open to roar). Built and exported the same way as the farmer.
 
@@ -104,8 +105,8 @@ Then visit http://localhost:8000. An internet connection is needed for the 3D li
 ## Updating the model
 
 1. Change `chicken_copter.py` and run it in Blender, or edit the model by hand.
-2. Export as glTF Binary (`.glb`) to `chicken_copter.glb` (or `chicken_silkie.glb`). The script places Midnight 2.2 m to the side so both fit in one scene; set `SIDE_X_OVERRIDE = 0.0` before running it for the export.
-3. Rebuild the JavaScript wrapper (for Midnight, swap in `chicken_silkie` and `SILKIE_GLB`):
+2. Export as glTF Binary (`.glb`) to `chicken_copter.glb` (or `chicken_silkie.glb` or `chicken_rooster.glb`). The script places Midnight 2.2 m and Rusty 4.4 m to the side so all three fit in one scene; set `SIDE_X_OVERRIDE = 0.0` before running it for the export.
+3. Rebuild the JavaScript wrapper (for Midnight, swap in `chicken_silkie` and `SILKIE_GLB`; for Rusty, `chicken_rooster` and `ROOSTER_GLB`):
 
 ```bash
 python3 -c "import base64; d=open('chicken_copter.glb','rb').read(); open('chicken_copter.js','w').write('// Chicken Copter model (binary glTF exported from Blender), base64-encoded\nwindow.CHICKEN_GLB=\"'+base64.b64encode(d).decode()+'\";\n')"

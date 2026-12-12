@@ -16,11 +16,12 @@ Works in Blender 4.x and 5.x.
 import bpy
 import math
 
-# Which character to build: "classic" or "silkie".
+# Which character to build: "classic", "silkie" or "rooster".
 CHARACTER = globals().get("CHARACTER_OVERRIDE", "silkie")
-COL_NAME = {"classic": "ChickenCopter", "silkie": "ChickenCopter_Silkie"}[CHARACTER]
-# Where the character stands, so both fit in one scene. The game ignores this.
-SIDE_X = globals().get("SIDE_X_OVERRIDE", {"classic": 0.0, "silkie": 2.2}[CHARACTER])
+COL_NAME = {"classic": "ChickenCopter", "silkie": "ChickenCopter_Silkie",
+            "rooster": "ChickenCopter_Rooster"}[CHARACTER]
+# Where the character stands, so all three fit in one scene. The game ignores this.
+SIDE_X = globals().get("SIDE_X_OVERRIDE", {"classic": 0.0, "silkie": 2.2, "rooster": 4.4}[CHARACTER])
 # N64 colours were bright and flat. Blender's default view transform (AgX or
 # Filmic) washes them out, so switch the scene to Standard. Set to False to
 # leave your colour settings alone.
@@ -103,6 +104,66 @@ FLUFF = pixel_image("N64_SilkieFluff", [
     "bbbbbbbbbbbbbbbb",
 ], {'b': rgb('#1e1f29'), 's': rgb('#2c3346'), 'h': rgb('#3e4a63')})
 
+# Rusty the rooster: chestnut body feathers with darker scallops and gold flecks
+RUSTY = pixel_image("N64_RoosterBody", [
+    "bbbbbbbbbbbbbbbb",
+    "bbbbdbbbbbbbdbbb",
+    "bbbdgdbbbbbdgdbb",
+    "bbdbbbdbbbdbbbdb",
+    "bbbbbbbbbbbbbbbb",
+    "dbbbbbbbdbbbbbbb",
+    "gdbbbbbdgdbbbbbd",
+    "bbdbbbdbbbdbbbdb",
+    "bbbbbbbbbbbbbbbb",
+    "bbbbdbbbbbbbdbbb",
+    "bbbdgdbbbbbdgdbb",
+    "bbdbbbdbbbdbbbdb",
+    "bbbbbbbbbbbbbbbb",
+    "dbbbbbbbdbbbbbbb",
+    "gdbbbbbdgdbbbbbd",
+    "bbdbbbdbbbdbbbdb",
+], {'b': rgb('#8e4a1f'), 'd': rgb('#5e2c12'), 'g': rgb('#d9922e')})
+
+# the hackles: long gold and orange neck feathers, drawn as streaks
+HACKLE = pixel_image("N64_RoosterHackle", [
+    "oyooyooyooyooyoo",
+    "oyooyooyooyooyoo",
+    "oyroyroyroyroyro",
+    "oyroyroyroyroyro",
+    "yyoyyoyyoyyoyyoy",
+    "yyoyyoyyoyyoyyoy",
+    "oyooyooyooyooyoo",
+    "oyroyroyroyroyro",
+    "oyroyroyroyroyro",
+    "yyoyyoyyoyyoyyoy",
+    "yyoyyoyyoyyoyyoy",
+    "oyooyooyooyooyoo",
+    "oyooyooyooyooyoo",
+    "oyroyroyroyroyro",
+    "yyoyyoyyoyyoyyoy",
+    "yyoyyoyyoyyoyyoy",
+], {'o': rgb('#e0802a'), 'y': rgb('#f3b640'), 'r': rgb('#b2521c')})
+
+# the sickle tail feathers: near-black with a green sheen
+SICKLE = pixel_image("N64_RoosterSickle", [
+    "kkkkgkkkkkkkgkkk",
+    "kkkgkkkkkkkgkkkk",
+    "kkgkkkkskkgkkkks",
+    "kgkkkkskkgkkkksk",
+    "gkkkkskkgkkkkskk",
+    "kkkkskkgkkkkskkk",
+    "kkkskkgkkkkskkkg",
+    "kksskgkkkksskkgk",
+    "kkkkgkkkkkkkgkkk",
+    "kkkgkkkkkkkgkkkk",
+    "kkgkkkkskkgkkkks",
+    "kgkkkkskkgkkkksk",
+    "gkkkkskkgkkkkskk",
+    "kkkkskkgkkkkskkk",
+    "kkkskkgkkkkskkkg",
+    "kksskgkkkksskkgk",
+], {'k': rgb('#16211c'), 'g': rgb('#24493a'), 's': rgb('#3d7a5a')})
+
 PANEL = pixel_image("N64_Panel", [
     "dddddddddddddddd",
     "drllllllllllllrd",
@@ -162,6 +223,13 @@ M = {
     'blush': material("Silkie_Blush", '#e57ea0'),
     'shine': material("Silkie_EyeShine", '#ffffff', emit=2.0),
     'scarf': material("Silkie_Scarf", '#e8412c', rough=0.7),
+    'rusty': material("Rooster_Body", '#8e4a1f', RUSTY),
+    'breast': material("Rooster_Breast", '#3a2214'),
+    'hackle': material("Rooster_Hackle", '#e0802a', HACKLE),
+    'sickle': material("Rooster_Sickle", '#16211c', SICKLE, rough=0.4),
+    'copper': material("Rooster_Copper", '#b8561e'),
+    'comb': material("Rooster_Comb", '#e02a22'),
+    'shades': material("Rooster_Shades", '#18202c', rough=0.15),
     'leather': material("Harness_Leather", '#6b3f1f'),
     'brass': material("Harness_Brass", '#e0b030', rough=0.4),
     'cap': material("Aviator_Cap", '#8a5a2b', rough=0.8),
@@ -470,7 +538,75 @@ def build_silkie():
     harness()
 
 
-{"classic": build_classic, "silkie": build_silkie}[CHARACTER]()
+def build_rooster():
+    """Rusty: a brown rooster with a tall red comb, a gold hackle cape, a big arching
+    green-black tail, spurs, and a pair of gold-rimmed aviator shades."""
+    sphere("Chicken_Body", (0, 0, 0.12), 0.32, (0.9, 1.15, 0.95), M['rusty'], chick)
+    sphere("Chicken_Chest", (0, -0.25, 0.06), 0.2, (1, 0.9, 1.08), M['breast'], chick,
+           seg=8, rings=6)
+    sphere("Chicken_Head", (0, -0.37, 0.36), 0.16, (1, 1, 1.08), M['hackle'], chick)
+    # the hackle cape: a shawl of long gold feathers over the neck and shoulders, ending in points
+    sphere("Rooster_Cape", (0, -0.27, 0.26), 0.22, (1.12, 0.95, 1.0), M['hackle'], chick,
+           seg=10, rings=7, smooth=False)
+    for k in range(9):
+        a = math.pi * (0.1 + 0.8 * k / 8)          # a fan round the back and sides
+        x, y = math.cos(a) * 0.22, -0.2 + math.sin(a) * 0.17
+        cone(f"Rooster_Hackle.{k}", (x, y, 0.12), 0.06, 0.2, M['hackle'], chick,
+             rot=(math.pi + 0.35 * math.sin(a), 0.35 * math.cos(a), 0))
+    # a big single comb: five points of different heights, and a red face with long wattles
+    box("Rooster_CombBase", (0, -0.39, 0.52), (0.05, 0.24, 0.06), M['comb'], chick)
+    for k, (y, h) in enumerate(((-0.29, 0.12), (-0.34, 0.17), (-0.39, 0.2),
+                                (-0.44, 0.16), (-0.49, 0.1))):
+        cone(f"Rooster_Comb.{k}", (0, y, 0.55 + h / 2), 0.055, h, M['comb'], chick,
+             rot=(0.25 * (k - 2) * -0.4, 0, 0))
+    cone("Chicken_Beak", (0, -0.55, 0.33), 0.06, 0.16, M['beak'], chick,
+         rot=(R90 + 0.2, 0, 0))
+    for s, side in ((1, "L"), (-1, "R")):
+        sphere(f"Rooster_Wattle.{side}", (0.035 * s, -0.5, 0.2), 0.055, (0.55, 0.75, 1.6),
+               M['comb'], chick, seg=6, rings=5)
+        sphere(f"Rooster_Face.{side}", (0.1 * s, -0.46, 0.34), 0.07, (0.5, 0.8, 0.9),
+               M['comb'], chick, seg=6, rings=4)
+        sphere(f"Rooster_Earlobe.{side}", (0.15 * s, -0.38, 0.3), 0.035, (0.5, 1, 1.2),
+               M['comb'], chick, seg=6, rings=4)
+        sphere(f"Chicken_Eye.{side}", (0.11 * s, -0.49, 0.39), 0.042, mat=M['eye'],
+               parent=chick, seg=8, rings=5)
+        sphere(f"Chicken_Pupil.{side}", (0.12 * s, -0.52, 0.395), 0.02,
+               mat=M['pupil'], parent=chick, seg=6, rings=4)
+        # aviator shades: dark teardrop lenses in thin gold rims, arms back to the cape
+        cyl(f"Rooster_Lens.{side}", (0.08 * s, -0.535, 0.4), 0.062, 0.014, M['shades'],
+            chick, verts=10, rot=(R90 - 0.15, 0, 0.25 * s))
+        torus(f"Rooster_ShadesRim.{side}", (0.08 * s, -0.535, 0.4), 0.064, 0.012,
+              M['brass'], chick, rot=(R90 - 0.15, 0, 0.25 * s), seg=10)
+        box(f"Rooster_ShadesArm.{side}", (0.15 * s, -0.43, 0.42), (0.015, 0.2, 0.015),
+            M['brass'], chick, rot=(0, 0, -0.35 * s))
+    box("Rooster_ShadesBridge", (0, -0.545, 0.43), (0.06, 0.015, 0.015), M['brass'], chick)
+
+    # the tail: copper coverts at the rump and three tall sickle feathers arching up and over
+    for k, (x, ry) in enumerate([(-0.07, -0.3), (0, 0), (0.07, 0.3)]):
+        cone(f"Rooster_Covert.{k}", (x, 0.36, 0.3), 0.09, 0.3, M['copper'], chick,
+             verts=4, rot=(-0.75, ry, 0))
+    for k, (x, r, splay) in enumerate([(-0.06, 0.3, -0.12), (0, 0.36, 0), (0.06, 0.27, 0.12)]):
+        cy, cz, n = 0.26 + r, 0.24, 7    # low and long, so the arch sweeps back under the rotors
+        pts = []
+        for i in range(n + 1):
+            a = math.radians(180 - 230 * i / n)     # from the rump, up over the top, and drooping down
+            pts.append((x + splay * i / n * 0.5, cy + r * math.cos(a), cz + r * math.sin(a) * 0.6))
+        for i in range(n):
+            (x0, y0, z0), (x1, y1, z1) = pts[i], pts[i + 1]
+            L = math.dist(pts[i], pts[i + 1])
+            w = 0.085 * (1 - 0.6 * i / n)
+            box(f"Rooster_Sickle.{k}.{i}", ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2),
+                (w, L * 1.15, 0.025), M['sickle'], chick,
+                rot=(math.atan2(z1 - z0, y1 - y0), 0, 0))
+
+    legs_and_wings(M['rusty'], M['beak'])
+    for s, side in ((1, "L"), (-1, "R")):   # spurs on the backs of the legs (named so the game swings them with the leg)
+        cone(f"Chicken_Leg.{side}.Spur", (0.11 * s, 0.08, -0.33), 0.02, 0.09, M['beak'], chick,
+             rot=(-R90 + 0.3, 0, 0))
+    harness()
+
+
+{"classic": build_classic, "silkie": build_silkie, "rooster": build_rooster}[CHARACTER]()
 
 # chicken bob, as if hanging in the airflow
 drive(chick, "location", 2, "0.12+0.015*sin(frame*0.15)")
