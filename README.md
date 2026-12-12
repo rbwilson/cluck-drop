@@ -31,6 +31,17 @@ On a phone or tablet, use the on-screen stick and the climb, descend and EGG but
 - Wind pushes falling eggs and gets stronger each wave. The arrow under the radar shows which way it blows.
 - Golden eggs score triple.
 
+## Levels
+
+- **Farm**: green hills, mesas, a lake, tractors and the farmer's pickup.
+- **Snowy Peaks**: unlocks when you clear wave 5 on the Farm. Pick it on the menu under "Choose your level".
+  - Targets sit on mountain summits as well as down in the valleys, so drop heights vary a lot.
+  - A gondola rides a cable up the mountain with a bullseye on its roof, worth triple points.
+  - Snowplows replace the tractors, and crates become ice blocks.
+  - The wind is stronger and gusty, and snow squalls blow in now and then and cut down how far you can see.
+  - Snowmen, a colony of penguins on the frozen lake, two polar bears and skiers. An egg knocks a snowman's hat off, sends a penguin belly-sliding away and makes a polar bear rear up and roar. None of them score.
+- Your best wave on each level is saved on the device.
+
 ## Life around the map
 
 Non-player characters live in the world. They don't change your score; they just react.
