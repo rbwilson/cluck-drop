@@ -76,6 +76,8 @@ button:disabled{opacity:.6}
 #tbtns button{padding:0;font-size:22px;min-height:0;border-radius:50%}
 #tbtns button:disabled{opacity:.35;filter:grayscale(1)}
 #bEgg{grid-row:1/3;grid-column:2;border-radius:50% 50% 50% 50%/58% 58% 42% 42%!important;font-size:24px!important}
+#camBtn{position:absolute;left:14px;top:156px;width:52px;height:52px;min-height:0;padding:0;border-radius:14px;pointer-events:auto;background:var(--cream);display:flex;align-items:center;justify-content:center}
+#camBtn svg{width:28px;height:28px}
 #pauseBtn{position:absolute;left:14px;top:96px;width:52px;height:52px;min-height:0;padding:0;font-size:22px;border-radius:14px;pointer-events:auto;background:var(--cream)}
 #fade{position:fixed;inset:0;background:#05080d;opacity:0;pointer-events:none}
 #pause{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(36,22,12,.5)}
@@ -103,6 +105,8 @@ button:disabled{opacity:.6}
   #wind{font-size:15px;gap:4px}
   #wind svg{width:22px;height:22px}
   #pauseBtn{left:10px;top:66px;width:42px;height:42px;font-size:18px;border-radius:12px}
+  #camBtn{left:10px;top:114px;width:42px;height:42px;border-radius:12px}
+  #camBtn svg{width:22px;height:22px}
   .ol{text-shadow:0 3px 0 var(--ink),2px 0 0 var(--ink),-2px 0 0 var(--ink),0 -2px 0 var(--ink),2px 2px 0 var(--ink),-2px 2px 0 var(--ink),2px -2px 0 var(--ink),-2px -2px 0 var(--ink)}
   .pop{font-size:21px}
   .pop.small{font-size:16px}
@@ -129,6 +133,7 @@ button:disabled{opacity:.6}
 <div id="hud">
   <div id="score" class="big ol">0</div>
   <button id="pauseBtn" class="big" aria-label="Pause">II</button>
+  <button id="camBtn" class="big" aria-label="Camera: Behind"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-2.5h6L17 7h3a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 7z" fill="none" stroke="#24160c" stroke-width="2.2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="#24160c" stroke-width="2.2"/></svg></button>
   <div id="combo" class="big ol"></div>
   <div id="wave" class="big ol">Wave 1 · 8 targets left</div>
   <div id="right"><canvas id="radar" width="256" height="256"></canvas><div id="wind" class="big ol"><svg viewBox="0 0 40 40" aria-hidden="true"><path id="windArrow" d="M20 3 L33 21 H24 V37 H16 V21 H7 Z" fill="#fff" stroke="#24160c" stroke-width="3" stroke-linejoin="round"/></svg><span id="windTxt">Calm</span></div></div>
@@ -157,6 +162,7 @@ button:disabled{opacity:.6}
       <span><kbd>W</kbd> <kbd>S</kbd></span><span>Climb / descend</span>
       <span><kbd>Space</kbd></span><span>Drop an egg</span>
       <span><kbd>L</kbd></span><span>Land / take off</span>
+      <span><kbd>C</kbd></span><span>Change camera</span>
       <span><kbd>Esc</kbd></span><span>Pause</span>
     </div>
     <h2 id="pickTitle" class="big">Choose your character</h2>
@@ -1109,7 +1115,7 @@ function addModel(key, m) {
     entry.copter = copter; entry.cBase = copter.position.clone();
     entry.parts = copter.children.map(c => ({ o: c, x: c.position.x, z: c.position.z, sc: c.scale.clone() }));
     // a canvas backpack on the chicken's back: when it lands the copter folds up and drops into it
-    const pk = new THREE.Group(); pk.position.set(entry.cBase.x, .3, -.6); copter.parent.add(pk);
+    const pk = new THREE.Group(); pk.position.set(entry.cBase.x, .5, -.12); pk.rotation.x = -.4; copter.parent.add(pk);   // on the harness between the wings, leaning back along the body
     const canvas = flat(0x9a6a3a), dark = flat(0x6e4622), brass = flat(0xe0b23a);
     mk(new THREE.BoxGeometry(.66, .7, .4), canvas, 0, 0, 0, pk);
     mk(new THREE.BoxGeometry(.7, .12, .44), dark, 0, -.33, 0, pk);
@@ -1166,13 +1172,13 @@ function pose(e, s) {
   // first half: the arms fold in and the copter swings over the open pack; second half: it drops in and the lid shuts
   const a = smooth(0, .5, s), b = smooth(.5, .88, s), k = 1 - .62 * a, ks = 1 - .3 * a;
   for (const p of e.parts) { p.o.position.x = p.x * k; p.o.position.z = p.z * k; p.o.scale.copy(p.sc).multiplyScalar(ks); }
-  const P = e.pack ? e.pack.position : V(e.cBase.x, .36, -.3), above = P.y + .7;
+  const P = e.pack ? e.pack.position : V(e.cBase.x, .36, -.3), above = P.y + .55;
   e.copter.position.set(e.cBase.x, e.cBase.y + (above - e.cBase.y) * a + (P.y - above) * b, e.cBase.z + (P.z - e.cBase.z) * a);
   e.copter.rotation.x = -1.4 * a;
   e.copter.scale.setScalar((1 - .55 * a) * (1 - .9 * b));
   e.copter.visible = b < .97;
   if (e.pack) {
-    e.pack.scale.setScalar(.55 * smooth(0, .22, s));
+    e.pack.scale.setScalar(.32 * smooth(0, .22, s));
     e.lid.rotation.x = 2.1 * smooth(.12, .4, s) * (1 - smooth(.86, 1, s));
   }
 }
@@ -1890,11 +1896,26 @@ function landOrFly() {
   }
   updateModeUi();
 }
+// camera: behind (the default), in front looking back at the chicken's face, or off to its side. C or the camera button cycles.
+const CAM_VIEWS = ['Behind', 'Front', 'Side'];
+let camView = 0, camSnap = false;
+function camSpot(back, up) {
+  const v = state === 'play' ? camView : 0;
+  if (v === 1) return V(pos.x + F.x * back * .8, pos.y + up * .45, pos.z + F.z * back * .8);
+  if (v === 2) return V(pos.x - R.x * back * .85 - F.x * back * .15, pos.y + up * .6, pos.z - R.z * back * .85 - F.z * back * .15);
+  return V(pos.x - F.x * back, pos.y + up, pos.z - F.z * back);
+}
+function cycleCam() {
+  if (state !== 'play') return;
+  camView = (camView + 1) % CAM_VIEWS.length; camSnap = true;
+  $('camBtn').setAttribute('aria-label', 'Camera: ' + CAM_VIEWS[camView]);
+  if (!room) pop(pos, CAM_VIEWS[camView] + ' view', 'small');
+}
 function updateModeUi() {
   const walking = mode === 'walk' || mode === 'stow';
   $('bLand').textContent = walking ? 'FLY' : 'LAND';
   for (const id of ['bEgg', 'bUp', 'bDown']) $(id).disabled = mode !== 'fly';
-  $('hint').innerHTML = state !== 'play' ? '' : mode === 'fly' ? '<kbd>L</kbd> land' : mode === 'walk' ? '<kbd>L</kbd> take off · <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> walk' : '';
+  $('hint').innerHTML = state !== 'play' ? '' : mode === 'fly' ? '<kbd>L</kbd> land · <kbd>C</kbd> camera' : mode === 'walk' ? '<kbd>L</kbd> take off · <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> walk' : '';
 }
 const keys = {}, touch = { fwd: 0, turn: 0, lift: 0 };
 for (let i = 0; i < 8; i++) targets.push(makeTarget());
@@ -2269,19 +2290,22 @@ function frame(now) {
       if (b.camR) { const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, d = Math.hypot(want.x - cx, want.z - cz); if (d > b.camR) { want.x = cx + (want.x - cx) * b.camR / d; want.z = cz + (want.z - cz) * b.camR / d; } }
       lk = V(pos.x + F.x * 1.5, pos.y - .4, pos.z + F.z * 1.5);
     } else {
-      want = V(pos.x - F.x * 8, pos.y + 3.4, pos.z - F.z * 8);
-      lk = V(pos.x + F.x * 3, pos.y + .4, pos.z + F.z * 3);
+      want = camSpot(8, 3.4);
+      lk = camView ? V(pos.x, pos.y + .6, pos.z) : V(pos.x + F.x * 3, pos.y + .4, pos.z + F.z * 3);
     }
+    if (camSnap && !room) { camPos.copy(want); look.copy(lk); camSnap = false; }
     camPos.lerp(want, 1 - Math.exp(-5 * dt));
     const cg = groundH(camPos.x, camPos.z) + 1.5; if (camPos.y < cg) camPos.y = cg;
     camera.position.copy(camPos);
     look.lerp(lk, 1 - Math.exp(-8 * dt));
   } else {
-    const want = V(pos.x - F.x * 15 * camNear, pos.y + 7 * camNear, pos.z - F.z * 15 * camNear);
+    const want = camSpot(15 * camNear, 7 * camNear);
+    const lk = camView && state === 'play' ? V(pos.x, pos.y - 1.2, pos.z) : V(pos.x + F.x * 9, pos.y - 5 - clamp(agl * .25, 0, 10), pos.z + F.z * 9);
+    if (camSnap) { camPos.copy(want); look.copy(lk); camSnap = false; }
     camPos.lerp(want, 1 - Math.exp(-4 * dt));
     const cg = height(camPos.x, camPos.z) + 3; if (camPos.y < cg) camPos.y = cg;
     camera.position.copy(camPos);
-    look.lerp(V(pos.x + F.x * 9, pos.y - 5 - clamp(agl * .25, 0, 10), pos.z + F.z * 9), 1 - Math.exp(-12 * dt));
+    look.lerp(lk, 1 - Math.exp(-12 * dt));
     if (shake > 0) { shake = Math.max(0, shake - dt * 1.6); camera.position.x += rand(-1, 1) * shake; camera.position.y += rand(-1, 1) * shake; }
   }
   camera.lookAt(look);
@@ -2350,6 +2374,7 @@ function toMenu() {
   $('start').focus();
 }
 $('pauseBtn').addEventListener('click', () => setPaused(true));
+$('camBtn').addEventListener('click', cycleCam);
 $('resume').addEventListener('click', () => setPaused(false));
 $('toMenu').addEventListener('click', toMenu);
 addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
@@ -2393,6 +2418,7 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'Space') dropEgg();
   if (e.code === 'KeyL') landOrFly();
+  if (e.code === 'KeyC') cycleCam();
   if (e.code === 'KeyG') { retro = !retro; resize(); }
   if (e.code === 'Enter' && state === 'menu') start();
   if (state === 'menu' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {

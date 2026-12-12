@@ -33,7 +33,11 @@ On a phone or tablet, use the on-screen stick and the climb, descend and EGG but
 
 ## Landing
 
-Land and the copter packs away: the arms fold in, a canvas backpack's lid flips open, the copter drops inside and the lid shuts. Taking off runs it in reverse. Both Cluck and Midnight wear the pack.
+Land and the copter packs away: the arms fold in, a canvas backpack's lid flips open, the copter drops inside and the lid shuts. Taking off runs it in reverse. Both Cluck and Midnight wear the pack, a small one on the harness between the wings.
+
+## Camera
+
+Press C (or tap the camera button under pause) to switch between three views: behind the chicken, in front looking back at its face, and from the side. It works flying and walking; indoor rooms keep their fixed cameras.
 
 ## Indoors
 
