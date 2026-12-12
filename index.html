@@ -40,7 +40,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#7fd0ff;color:var(--in
   #title{grid-column:1;grid-row:1;align-self:start}
   #menu .card{grid-column:2;grid-row:1/3}
 }
-@media(pointer:coarse){#menu .keys,#note,.note .kb{display:none}}
+@media(pointer:coarse){#menu .keys,#howto,#note,.note .kb{display:none}}
 #title{font-size:clamp(52px,11vw,104px);line-height:1;color:var(--red);text-align:center;margin:0}
 #title span{display:block;font-size:.32em;color:#fff;margin-top:6px}
 .card{pointer-events:auto;background:var(--cream);border:4px solid var(--ink);border-radius:22px;box-shadow:0 8px 0 var(--ink);padding:18px 22px;max-width:520px;width:100%;text-align:center}
@@ -136,7 +136,7 @@ button:disabled{opacity:.6}
 <div id="menu">
   <h1 id="title" class="big ol">Cluck Drop<span>egg bombs away</span></h1>
   <div class="card">
-    <p>Drop egg bombs on every bullseye. Hit the middle and keep hitting for a combo. Tractors tow bonus targets worth double, and the farmer's pickup is worth triple. Crated targets take two eggs: crack the crate, then hit the bullseye. Wind pushes your eggs. Land at the farm to walk around your coop and barn.</p>
+    <p id="howto">Drop egg bombs on every bullseye. Hit the middle and keep hitting for a combo. Tractors tow bonus targets worth double, and the farmer's pickup is worth triple. Crated targets take two eggs: crack the crate, then hit the bullseye. Wind pushes your eggs. Land at the farm to walk around your coop and barn.</p>
     <div class="keys">
       <span><kbd>↑</kbd> <kbd>↓</kbd></span><span>Fly forward / back</span>
       <span><kbd>←</kbd> <kbd>→</kbd></span><span>Turn left / right</span>
