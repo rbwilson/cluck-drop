@@ -41,6 +41,7 @@ On a phone or tablet, use the on-screen stick and the climb, descend and EGG but
   - The wind is stronger and gusty, and snow squalls blow in now and then and cut down how far you can see.
   - Snowmen, a colony of penguins on the frozen lake, two polar bears and skiers. An egg knocks a snowman's hat off, sends a penguin belly-sliding away and makes a polar bear rear up and roar. None of them score.
 - Your best wave on each level is saved on the device.
+- For testing, open the game with `?level=snow` on the end of the address to unlock and jump to Snowy Peaks (`?level=farm` goes back).
 
 ## Life around the map
 

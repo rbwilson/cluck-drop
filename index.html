@@ -217,6 +217,13 @@ const store = {
   get(k) { try { return localStorage.getItem('cluckdrop-' + k); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem('cluckdrop-' + k, v); } catch (e) {} },
 };
+// testing shortcut: ?level=snow opens and picks Snowy Peaks (?level=farm goes back to the farm)
+{
+  const q = new URLSearchParams(location.search).get('level');
+  if (q === 'snow') { store.set('unlocked', 'snow'); store.set('level', 'snow'); }
+  if (q === 'farm') store.set('level', 'farm');
+  if (q) history.replaceState(null, '', location.pathname);  // so a later reload from the menu isn't overridden
+}
 let snowOpen = store.get('unlocked') === 'snow';
 const LEVEL = store.get('level') === 'snow' && snowOpen ? 'snow' : 'farm';
 const SNOW = LEVEL === 'snow';
