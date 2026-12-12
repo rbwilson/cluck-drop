@@ -481,6 +481,69 @@ function roofY(x, z) {
   for (const b of buildings) if (insideOf(b, x, z, .6)) y = Math.max(y, b.top - (b.top - b.eave) * Math.min(1, Math.abs(x - b.cx) / b.half));
   return y;
 }
+// ------------------------------------------------------------ interiors
+// Rooms built off the edge of the map, each with a fixed camera. Walking through a doorway fades to black and puts the
+// chicken in the room; the glowing doorway inside brings it back out. Surfaces use small hand-painted canvas textures.
+let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const daylight = new THREE.MeshBasicMaterial({ color: SNOW ? 0xe6f6ff : 0xfff4d6 });
+function makeRoom(o) {
+  const g = new THREE.Group(); g.position.set(o.x, o.y, o.z); scene.add(g); o.g = g;
+  o.center = V(o.x + o.look[0], o.y + o.look[1], o.z + o.look[2]); o.cam = V(o.x + o.camAt[0], o.y + o.camAt[1], o.z + o.camAt[2]);
+  return o;
+}
+// is (x,z) outside the walkable floor of a room?
+const offFloor = (r, x, z) => r.box ? x < r.x + r.box[0] || x > r.x + r.box[1] || z < r.z + r.box[2] || z > r.z + r.box[3]
+  : ((x - r.x) / r.ax) ** 2 + ((z - r.z) / r.az) ** 2 > 1;
+function tex(w, h, draw, rx = 1, ry = 1) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); draw(x, w, h);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); return t;
+}
+const speckle = (x, w, h, n, col, s = 2) => { for (let i = 0; i < n; i++) { x.fillStyle = col(); x.fillRect(rnd() * w, rnd() * h, s, s); } };
+const T = (map, o = {}) => new THREE.MeshLambertMaterial({ map, ...o });
+// boards with grain and nails; one tile is about 2 m
+const planks = (base, dark, rx, ry, n = 4) => tex(64, 64, (x, w, h) => {
+  x.fillStyle = base; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < n; i++) {
+    const bx = i * w / n; x.fillStyle = `rgba(0,0,0,${rnd() * .12})`; x.fillRect(bx, 0, w / n, h);
+    x.strokeStyle = 'rgba(60,30,10,.18)'; x.lineWidth = 1;
+    for (let k = 0; k < 3; k++) { x.beginPath(); const gx = bx + 2 + rnd() * (w / n - 4); x.moveTo(gx, 0); x.bezierCurveTo(gx + 3, h * .3, gx - 3, h * .6, gx + 1, h); x.stroke(); }
+    x.fillStyle = dark; x.fillRect(bx, 0, 1.5, h);
+    x.fillStyle = 'rgba(40,30,20,.6)'; x.fillRect(bx + w / n / 2 - 1, 4, 2, 2); x.fillRect(bx + w / n / 2 - 1, h - 6, 2, 2);
+  }
+}, rx, ry);
+const strawTex = (base, rx = 1, ry = 1, n = 60) => tex(64, 64, (x, w, h) => {
+  x.fillStyle = base; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < n; i++) {
+    x.strokeStyle = ['#f2d77a', '#c99a2e', '#e8c45a', '#a8781e'][i % 4]; x.lineWidth = 1.2; x.beginPath();
+    const a = rnd() * w, b = rnd() * h, t = rnd() * Math.PI; x.moveTo(a, b); x.lineTo(a + Math.cos(t) * 10, b + Math.sin(t) * 10); x.stroke();
+  }
+}, rx, ry);
+// a rectangular room seen from inside: plank walls, a gable roof with rafters, and a doorway of daylight in the +x or -x wall
+function shed(g, o) {
+  const { w, d, h, ridge, door } = o, hw = w / 2, hd = d / 2, ds = door.side === '+x' ? 1 : -1, TILE = 2;
+  const DS = THREE.DoubleSide;
+  const wallT = (a, b) => T(planks(o.wall[0], o.wall[1], a / TILE, b / TILE), { side: DS });
+  mk(new THREE.PlaneGeometry(w, d), T(o.floor(w / TILE, d / TILE)), 0, .01, 0, g).rotation.x = -Math.PI / 2;
+  for (const s of [1, -1]) mk(new THREE.PlaneGeometry(w, h), wallT(w, h), 0, h / 2, s * hd, g);
+  mk(new THREE.PlaneGeometry(d, h), wallT(d, h), -ds * hw, h / 2, 0, g).rotation.y = Math.PI / 2;
+  const piece = (hd * 2 - door.w) / 2;
+  for (const s of [1, -1]) { const p = mk(new THREE.PlaneGeometry(piece, h), wallT(piece, h), ds * hw, h / 2, s * (door.w / 2 + piece / 2), g); p.rotation.y = Math.PI / 2; }
+  const top = mk(new THREE.PlaneGeometry(door.w, h - door.h), wallT(door.w, h - door.h), ds * hw, (h + door.h) / 2, 0, g); top.rotation.y = Math.PI / 2;
+  const day = mk(new THREE.PlaneGeometry(door.w, door.h), daylight, ds * (hw + .05), door.h / 2, 0, g); day.rotation.y = Math.PI / 2;
+  for (const s of [1, -1]) mk(new THREE.BoxGeometry(.2, door.h, .25), flat(o.trim), ds * (hw - .05), door.h / 2, s * door.w / 2, g);
+  mk(new THREE.BoxGeometry(.2, .25, door.w + .25), flat(o.trim), ds * (hw - .05), door.h, 0, g);
+  // gable ends and the underside of the roof
+  const tri = new THREE.Shape(); tri.moveTo(-hd, 0); tri.lineTo(hd, 0); tri.lineTo(0, ridge); tri.lineTo(-hd, 0);
+  for (const s of [1, -1]) { const t = mk(new THREE.ShapeGeometry(tri), T(planks(o.wall[0], o.wall[1], 1 / TILE, 1 / TILE), { side: DS }), s * hw, h, 0, g); t.rotation.y = Math.PI / 2; }
+  const L = Math.hypot(hd, ridge), a = Math.atan2(hd, ridge);
+  for (const s of [1, -1]) { const r = mk(new THREE.PlaneGeometry(w, L), T(planks(o.roof[0], o.roof[1], w / TILE, L / TILE), { side: DS }), 0, h + ridge / 2, -s * hd / 2, g); r.rotation.x = s * a; }
+  const beam = flat(o.beam);
+  mk(new THREE.BoxGeometry(w, .3, .3), beam, 0, h + ridge - .15, 0, g);
+  for (let x = -hw + 1.5; x < hw - .5; x += 3) {
+    mk(new THREE.BoxGeometry(.28, .28, d), beam, x, h - .1, 0, g);
+    for (const s of [1, -1]) { const r = mk(new THREE.BoxGeometry(.24, L, .24), beam, x, h + ridge / 2, s * hd / 2, g); r.rotation.x = -s * a; }
+  }
+}
 const nests = [];
 {
   const y = FARM_H, wood = flat(0x9a6a3a), straw = flat(0xe8c75a), white = flat(0xfffaf0), cream = flat(0xfff0c8);
@@ -504,27 +567,8 @@ const nests = [];
     mk(new THREE.BoxGeometry(1.6, .14, .4), white, cx + 1.2, y + 2.7, cz + s * 4.5);
     mk(new THREE.BoxGeometry(1.6, .14, .4), white, cx + 1.2, y + 1.5, cz + s * 4.5);
   }
-  // nest boxes along the back wall, with eggs in the straw
-  for (const nz of [-2.8, -1.2]) {
-    solid(new THREE.BoxGeometry(1.3, .9, 1.4), wood, cx - 3.25, y + .45, cz + nz);
-    mk(new THREE.BoxGeometry(1.1, .2, 1.2), straw, cx - 3.25, y + .95, cz + nz);
-    const e = mk(eggG2(), white, cx - 3.15, y + 1.15, cz + nz); e.rotation.z = .4;
-    nests.push({ x: cx - 3.25, z: cz + nz, egg: e, t: 0 });
-  }
-  // a cosy round bed with a pillow, a rug and a picture of an egg
-  const bed = mk(new THREE.CylinderGeometry(1.1, 1.2, .4, 14), flat(0xf28b9a), cx - 2.4, y + .2, cz + 3);
-  posts.push({ x: cx - 2.4, z: cz + 3, r: 1.2 });
-  mk(new THREE.TorusGeometry(1.05, .22, 6, 14), flat(0xe0607a), cx - 2.4, y + .45, cz + 3).rotation.x = Math.PI / 2;
-  mk(new THREE.BoxGeometry(.8, .25, .5), white, cx - 2.6, y + .55, cz + 3.5);
-  mk(new THREE.CircleGeometry(1.7, 14), flat(0x4b7bd1), cx + .6, y + .06, cz + .4).rotation.x = -Math.PI / 2;
-  mk(new THREE.CircleGeometry(1.2, 14), flat(0x7ea6f0), cx + .6, y + .07, cz + .4).rotation.x = -Math.PI / 2;
-  const pic = mk(new THREE.PlaneGeometry(1.4, 1), new THREE.MeshBasicMaterial({ map: labelTexture('🥚', '#bfe6ff', '#7a4a24', 140, 100) }), cx - 2.4, y + 2.4, cz + 4.33);
-  pic.rotation.y = Math.PI;
-  // perch along the front wall
-  for (const px of [-1, 2.4]) solid(new THREE.BoxGeometry(.25, 1.6, .25), wood, cx + px, y + .8, cz - 3.9);
-  mk(new THREE.CylinderGeometry(.12, .12, 3.6, 6), wood, cx + .7, y + 1.6, cz - 3.9).rotation.z = Math.PI / 2;
-  // lantern
-  mk(new THREE.BoxGeometry(.35, .5, .35), flat(0xffd34d, { emissive: 0xb07a00 }), cx - 3.75, y + 2.7, cz + .2);
+  // the doorway: dark inside; walking in fades to the room (farmRooms)
+  mk(new THREE.PlaneGeometry(2.6, 3), new THREE.MeshBasicMaterial({ color: 0x2b1d12 }), cx + 3.8, y + 1.5, cz).rotation.y = Math.PI / 2;
 
   // ---- the barn
   const bx = FARM.x + 15, bz = FARM.z, red = flat(0xb8322a);
@@ -542,23 +586,9 @@ const nests = [];
   mk(new THREE.BoxGeometry(.4, .3, 5.4), white, bx - 6.7, y + 5.3, bz);
   const bsign = mk(new THREE.PlaneGeometry(3.2, 1.1), new THREE.MeshBasicMaterial({ map: labelTexture('BARN', '#fff8e8', '#b8322a') }), bx - 6.67, y + 5.95, bz);
   bsign.rotation.y = -Math.PI / 2;
-  // hay bales stacked along the back wall
+  mk(new THREE.PlaneGeometry(5, 5.2), new THREE.MeshBasicMaterial({ color: 0x24140c }), bx - 6.2, y + 2.6, bz).rotation.y = -Math.PI / 2;
   const hay = flat(0xe2c15a);
-  for (let k = -3; k <= 3; k++) {
-    mk(new THREE.BoxGeometry(1.1, 1, 1.6), hay, bx + 5.75, y + .5, bz + k * 1.75);
-    if (Math.abs(k) !== 1) mk(new THREE.BoxGeometry(1.1, 1, 1.6), hay, bx + 5.75, y + 1.5, bz + k * 1.75 + .3);
-  }
-  mk(new THREE.BoxGeometry(1.1, 1, 1.6), hay, bx + 5.75, y + 2.5, bz - 3.2);
-  walls.push({ x0: bx + 5.2, x1: bx + 6.5, z0: bz - 6.3, z1: bz + 6.3 });
-  mk(new THREE.ConeGeometry(1.6, 1.4, 7), hay, bx + 1.5, y + .7, bz - 4.5);
-  posts.push({ x: bx + 1.5, z: bz - 4.5, r: 1.4 });
-  // stalls along the far wall
-  for (const sx of [-2.2, 1.8]) solid(new THREE.BoxGeometry(.2, 1.4, 3.2), wood, bx + sx, y + .7, bz + 5.9);
-  mk(new THREE.BoxGeometry(3.8, .18, .15), wood, bx - .2, y + 1.2, bz + 4.4);
-  // water trough
-  solid(new THREE.BoxGeometry(2.6, .7, 1), flat(0x6f7a86), bx - 3.4, y + .35, bz - 6.6);
-  mk(new THREE.BoxGeometry(2.3, .05, .75), flat(0x2f9df0), bx - 3.4, y + .68, bz - 6.6);
-  mk(new THREE.BoxGeometry(.35, .5, .35), flat(0xffd34d, { emissive: 0xb07a00 }), bx + 6.25, y + 4.2, bz + 3.5);
+  farmRooms({ x: cx + 4.7, z: cz, r: 1.3, out: { x: cx + 7.4, z: cz, h: Math.PI / 2 } }, { x: bx - 7.4, z: bz, r: 2, out: { x: bx - 10.6, z: bz, h: -Math.PI / 2 } });
 
   // yard: a few bales and a mailbox
   for (const [hx, hz, ry] of [[FARM.x - 3, FARM.z + 9, .3], [FARM.x - 1.2, FARM.z + 9.8, -.2]]) { solid(new THREE.BoxGeometry(1.6, 1, 1.1), hay, hx, y + .5, hz).rotation.y = ry; }
@@ -566,6 +596,168 @@ const nests = [];
   mk(new THREE.BoxGeometry(.9, .55, .5), flat(0x3d8bd9), FARM.x - 6, y + 1.45, FARM.z - 10);
   posts.push({ x: FARM.x - 6, z: FARM.z - 10, r: .5 });
   }
+}
+// The farm: inside the coop and the barn
+function farmRooms(coopDoor, barnDoor) {
+  const wood = flat(0x9a6a3a), white = flat(0xfffaf0), DS = THREE.DoubleSide;
+  // ---- the coop: the chicken's snug home
+  const co = makeRoom({ label: 'Home sweet home', x: 600, y: -300, z: 600, box: [-5.3, 5.7, -4.3, 4.3], camAt: [3.6, 3.9, 3.7], look: [-1.6, .7, -1.3],
+    spawn: { x: 4, z: 0, h: -Math.PI / 2 }, exit: { x: 5.7, z: 0, r: 1.1 } });
+  {
+    const g = co.g;
+    shed(g, { w: 12, d: 10, h: 3.6, ridge: 2.2, door: { side: '+x', w: 2.4, h: 2.9 }, wall: ['#f1dfbc', '#b8996a'], roof: ['#a8743e', '#6e4622'], beam: 0x8a5a2e, trim: 0xfffaf0,
+      floor: (rx, ry) => tex(64, 64, (x, w, h) => { const p = planks('#c8955a', '#7a4f26', 1, 1).image; x.drawImage(p, 0, 0); speckle(x, w, h, 0, () => ''); for (let i = 0; i < 26; i++) { x.strokeStyle = ['#f2d77a', '#d8b24a'][i % 2]; x.beginPath(); const a = rnd() * w, b = rnd() * h, t = rnd() * 3.1; x.moveTo(a, b); x.lineTo(a + Math.cos(t) * 9, b + Math.sin(t) * 9); x.stroke(); } }, rx, ry) });
+    // nest boxes along the back wall: a row of cubbies with straw and eggs, each with a little name plate
+    const strawM = T(strawTex('#d8b24a'));
+    for (const [nz, nm] of [[-2.6, 'MABEL'], [-.9, 'PEARL'], [.8, 'GOLDIE']]) {
+      mk(new THREE.BoxGeometry(1.2, .14, 1.5), wood, -5.35, 1.2, nz, g); mk(new THREE.BoxGeometry(1.2, 1.4, .12), wood, -5.35, .7, nz - .75, g); mk(new THREE.BoxGeometry(1.2, 1.4, .12), wood, -5.35, .7, nz + .75, g);
+      mk(new THREE.BoxGeometry(1.1, .3, 1.4), strawM, -5.35, .2, nz, g);
+      mk(new THREE.BoxGeometry(.1, .3, 1.5), wood, -4.8, .25, nz, g);
+      const plate = mk(new THREE.PlaneGeometry(.9, .26), new THREE.MeshBasicMaterial({ map: labelTexture(nm, '#7a4a24', '#ffe9a8', 160, 48) }), -4.73, .27, nz, g); plate.rotation.y = Math.PI / 2;
+      const e = mk(eggG2(), white, -5.3, .48, nz, g); e.rotation.z = .4;
+      nests.push({ x: co.x - 5.3, z: co.z + nz, egg: e, t: 0 });
+    }
+    walls.push({ x0: co.x - 6, x1: co.x - 4.75, z0: co.z - 3.4, z1: co.z + 1.6 });
+    // a roosting ladder leaning in the corner
+    const lad = new THREE.Group(); lad.position.set(-3.6, 0, -4.2); lad.rotation.x = -.5; g.add(lad);
+    for (const s of [-.7, .7]) mk(new THREE.BoxGeometry(.14, 3.4, .14), wood, s, 1.7, 0, lad);
+    for (let k = 0; k < 5; k++) mk(new THREE.CylinderGeometry(.06, .06, 1.4, 6), wood, 0, .4 + k * .65, 0, lad).rotation.z = Math.PI / 2;
+    posts.push({ x: co.x - 3.6, z: co.z - 3.8, r: .9 });
+    // a window with a painted view of the hills, gingham curtains and a flower pot
+    const view = tex(96, 64, (x, w, h) => {
+      const sky = x.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#5aa2f0'); sky.addColorStop(1, '#bfe2ff'); x.fillStyle = sky; x.fillRect(0, 0, w, h);
+      x.fillStyle = '#fff'; x.beginPath(); x.arc(22, 16, 6, 0, 7); x.arc(31, 14, 8, 0, 7); x.arc(40, 17, 5, 0, 7); x.fill();
+      x.fillStyle = '#6fbf44'; x.beginPath(); x.moveTo(0, 42); x.quadraticCurveTo(30, 30, 60, 40); x.quadraticCurveTo(80, 46, 96, 36); x.lineTo(96, 64); x.lineTo(0, 64); x.fill();
+      x.fillStyle = '#4e9a2e'; x.beginPath(); x.moveTo(0, 52); x.quadraticCurveTo(50, 44, 96, 54); x.lineTo(96, 64); x.lineTo(0, 64); x.fill();
+      x.fillStyle = '#7a4a24'; x.fillRect(74, 26, 3, 16); x.fillStyle = '#e8e8e8'; for (let k = 0; k < 4; k++) { x.save(); x.translate(75.5, 26); x.rotate(k * 1.57 + .4); x.fillRect(-1, 0, 2, 9); x.restore(); }
+    });
+    const gingham = tex(32, 32, (x, w, h) => { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.fillStyle = 'rgba(200,40,40,.55)'; for (let i = 0; i < 4; i++) { x.fillRect(i * 8, 0, 4, h); x.fillRect(0, i * 8, w, 4); } }, 2, 3);
+    const win = new THREE.Group(); win.position.set(.6, 2, -4.97); g.add(win);
+    mk(new THREE.PlaneGeometry(1.8, 1.3), new THREE.MeshBasicMaterial({ map: view }), 0, 0, 0, win);
+    for (const [bw, bh, bx, by] of [[2, .14, 0, .7], [2, .14, 0, -.7], [.14, 1.5, .95, 0], [.14, 1.5, -.95, 0], [.08, 1.3, 0, 0]]) mk(new THREE.BoxGeometry(bw, bh, .12), white, bx, by, .05, win);
+    for (const s of [-1, 1]) { const c = mk(new THREE.PlaneGeometry(.6, 1.7), T(gingham, { side: DS }), s * 1.15, .05, .12, win); c.rotation.y = s * .25; }
+    mk(new THREE.BoxGeometry(2.1, .1, .35), white, 0, -.78, .15, win);
+    mk(new THREE.CylinderGeometry(.16, .12, .26, 8), flat(0xc4643a), .5, -.6, .18, win);
+    for (const [fx, fc] of [[.42, 0xff6b8a], [.58, 0xffd34d], [.5, 0xffffff]]) mk(new THREE.SphereGeometry(.08, 6, 4), flat(fc), fx, -.38 + (fx === .5 ? .1 : 0), .18, win);
+    // a framed portrait of a proud hen
+    const portrait = tex(64, 80, (x, w, h) => {
+      x.fillStyle = '#e7d3a8'; x.fillRect(0, 0, w, h); x.fillStyle = '#c8b088'; x.fillRect(0, 56, w, 24);
+      x.fillStyle = '#fffaf0'; x.beginPath(); x.ellipse(32, 46, 17, 15, 0, 0, 7); x.fill(); x.beginPath(); x.arc(38, 28, 9, 0, 7); x.fill();
+      x.fillStyle = '#d8382b'; x.beginPath(); x.arc(36, 18, 4, 0, 7); x.arc(41, 19, 3, 0, 7); x.fill(); x.fillRect(44, 31, 3, 5);
+      x.fillStyle = '#f0a020'; x.beginPath(); x.moveTo(46, 27); x.lineTo(53, 29); x.lineTo(46, 31); x.fill();
+      x.fillStyle = '#222'; x.fillRect(40, 25, 2, 2);
+    });
+    const pf = new THREE.Group(); pf.position.set(-2.4, 2.1, -4.95); g.add(pf);
+    mk(new THREE.BoxGeometry(1.15, 1.4, .08), flat(0xc89a3a), 0, 0, 0, pf);
+    mk(new THREE.PlaneGeometry(.92, 1.15), new THREE.MeshLambertMaterial({ map: portrait }), 0, 0, .05, pf);
+    // a round cushion bed with a patchwork quilt, a striped rag rug and a stool with a teacup
+    const quilt = tex(64, 64, (x, w, h) => { const c = ['#e0607a', '#f6c3cf', '#7ea6f0', '#ffe08a', '#9fd17a']; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { x.fillStyle = c[(i * 3 + j * 2) % 5]; x.fillRect(i * 16, j * 16, 16, 16); } x.strokeStyle = 'rgba(255,255,255,.8)'; x.setLineDash([2, 2]); for (let i = 0; i <= 4; i++) { x.strokeRect(i * 16, 0, 0, h); x.strokeRect(0, i * 16, w, 0); } });
+    mk(new THREE.CylinderGeometry(1.2, 1.3, .45, 14), flat(0xe0607a), -3.4, .23, 2.6, g);
+    mk(new THREE.TorusGeometry(1.1, .25, 6, 14), flat(0xf28b9a), -3.4, .5, 2.6, g).rotation.x = Math.PI / 2;
+    mk(new THREE.CircleGeometry(.95, 14), T(quilt), -3.4, .47, 2.6, g).rotation.x = -Math.PI / 2;
+    posts.push({ x: co.x - 3.4, z: co.z + 2.6, r: 1.3 });
+    const rag = tex(64, 32, (x, w, h) => { const c = ['#4b7bd1', '#e8dcc0', '#c4523d', '#e8dcc0', '#7fbf5a', '#e8dcc0', '#e0b23a']; for (let i = 0; i < 16; i++) { x.fillStyle = c[i % c.length]; x.fillRect(i * 4, 0, 4, h); } speckle(x, w, h, 300, () => `rgba(0,0,0,${rnd() * .15})`, 1); });
+    mk(new THREE.PlaneGeometry(3.6, 2.4), T(rag), .6, .03, .3, g).rotation.x = -Math.PI / 2;
+    mk(new THREE.CylinderGeometry(.5, .45, .12, 10), wood, 2.3, .8, 1.9, g);
+    for (let k = 0; k < 3; k++) { const a = k * 2.1; const l = mk(new THREE.CylinderGeometry(.05, .05, .8, 5), wood, 2.3 + Math.cos(a) * .3, .4, 1.9 + Math.sin(a) * .3, g); l.rotation.set(Math.sin(a) * .15, 0, -Math.cos(a) * .15); }
+    mk(new THREE.CylinderGeometry(.11, .08, .14, 8), white, 2.2, .93, 1.8, g);
+    posts.push({ x: co.x + 2.3, z: co.z + 1.9, r: .55 });
+    // a sack of feed, a water fountain and a shelf of seed jars
+    const sackT = tex(64, 64, (x, w, h) => { x.fillStyle = '#c9a878'; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(90,60,30,.35)'; for (let i = 0; i < w; i += 3) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, h); x.stroke(); } x.fillStyle = '#b8322a'; x.font = 'bold 16px sans-serif'; x.textAlign = 'center'; x.fillText('FEED', 32, 38); });
+    const sack = mk(new THREE.CylinderGeometry(.45, .55, 1.1, 8), T(sackT), 2.6, .55, -4.2, g); sack.rotation.y = .4;
+    mk(new THREE.ConeGeometry(.32, .3, 8), flat(0xc9a878), 2.6, 1.25, -4.2, g);
+    posts.push({ x: co.x + 2.6, z: co.z - 4.2, r: .6 });
+    mk(new THREE.CylinderGeometry(.35, .35, .9, 10), flat(0xaab4be), 4.4, .55, -4.1, g);
+    mk(new THREE.ConeGeometry(.37, .3, 10), flat(0x8a949e), 4.4, 1.15, -4.1, g);
+    mk(new THREE.CylinderGeometry(.6, .6, .1, 12), flat(0x8a949e), 4.4, .08, -4.1, g);
+    mk(new THREE.CircleGeometry(.5, 12), flat(0x5ab8f0), 4.4, .14, -4.1, g).rotation.x = -Math.PI / 2;
+    posts.push({ x: co.x + 4.4, z: co.z - 4.1, r: .65 });
+    mk(new THREE.BoxGeometry(2.4, .12, .5), wood, 3.2, 2.5, -4.72, g);
+    for (const [jx, c, hh] of [[2.3, 0xe0b23a, .42], [2.9, 0x7fbf5a, .5], [3.5, 0xc4523d, .36], [4.1, 0x4b7bd1, .46]]) {
+      mk(new THREE.CylinderGeometry(.17, .17, hh, 8), new THREE.MeshPhongMaterial({ color: c, shininess: 60, transparent: true, opacity: .85 }), jx, 2.56 + hh / 2, -4.72, g);
+      mk(new THREE.CylinderGeometry(.12, .12, .07, 8), wood, jx, 2.6 + hh, -4.72, g);
+    }
+    // a lantern hanging from the ridge
+    mk(new THREE.CylinderGeometry(.02, .02, 1.6, 4), flat(0x333333), -.5, 4.95, 0, g);
+    mk(new THREE.BoxGeometry(.36, .5, .36), flat(0xffd34d, { emissive: 0xb07a00 }), -.5, 3.9, 0, g);
+    mk(new THREE.ConeGeometry(.32, .25, 4), flat(0x3a3a44), -.5, 4.27, 0, g).rotation.y = Math.PI / 4;
+    const l = new THREE.PointLight(0xffd08a, .8, 16); l.position.set(-.5, 3.4, 0); g.add(l);
+  }
+  // ---- the barn: hay, a hayloft, a cow in her stall and tools on the wall
+  const ba = makeRoom({ label: 'In the barn', x: 700, y: -300, z: 600, box: [-7.7, 4.1, -6.4, 6.4], camAt: [-6.4, 5.3, 4.6], look: [2, 1, -1.6],
+    spawn: { x: -6, z: 0, h: Math.PI / 2 }, exit: { x: -7.7, z: 0, r: 1.6 } });
+  {
+    const g = ba.g;
+    const dirt = (rx, ry) => tex(64, 64, (x, w, h) => { x.fillStyle = '#9a7448'; x.fillRect(0, 0, w, h); speckle(x, w, h, 260, () => `rgba(${rnd() < .5 ? '60,40,20' : '200,170,110'},${rnd() * .35})`, 2); for (let i = 0; i < 30; i++) { x.strokeStyle = ['#e8c45a', '#c99a2e'][i % 2]; x.beginPath(); const a = rnd() * w, b = rnd() * h, t = rnd() * 3.1; x.moveTo(a, b); x.lineTo(a + Math.cos(t) * 8, b + Math.sin(t) * 8); x.stroke(); } }, rx, ry);
+    shed(g, { w: 16, d: 14, h: 5.5, ridge: 3.4, door: { side: '-x', w: 4.4, h: 4.4 }, wall: ['#8e3a2a', '#4e1c12'], roof: ['#7a5432', '#3e2814'], beam: 0x5e3a1c, trim: 0xfffaf0, floor: dirt });
+    const hayT = strawTex('#d9b24c', 1, 1, 90), hayM = T(hayT);
+    const bale = (x, y, z, ry = 0) => {
+      const b = mk(new THREE.BoxGeometry(1.6, 1, 1.1), hayM, x, y + .5, z, g); b.rotation.y = ry;
+      for (const s of [-.35, .35]) { const t = mk(new THREE.BoxGeometry(.06, 1.02, 1.12), flat(0x8a5a2e), x + Math.cos(ry) * s, y + .5, z - Math.sin(ry) * s, g); t.rotation.y = ry; }
+      return b;
+    };
+    // the hayloft across the back, bales below and on top, and a ladder up
+    const LX = 5.2;
+    mk(new THREE.BoxGeometry(16 / 2 - LX + .1, .3, 14), T(planks('#a87444', '#5e3a1c', 1.5, 7)), (LX + 8) / 2, 3, 0, g);
+    for (const pz of [-6.6, -2.2, 2.2, 6.6]) mk(new THREE.BoxGeometry(.3, 3, .3), flat(0x5e3a1c), LX, 1.5, pz, g);
+    mk(new THREE.BoxGeometry(.12, .9, 14), flat(0x5e3a1c), LX + .05, 3.6, 0, g);
+    for (let k = -2; k <= 2; k++) { bale(6.6, 0, k * 2.4, Math.PI / 2); if (k % 2 === 0) bale(6.6, 1, k * 2.4 + .3, Math.PI / 2); }
+    for (const [hx, hz, hy] of [[6.4, -4.8, 3.15], [6.4, -2, 3.15], [7.2, 2.5, 3.15], [6.6, -3.4, 4.15], [6.6, 5, 3.15]]) bale(hx, hy, hz, Math.PI / 2);
+    const lad = new THREE.Group(); lad.position.set(LX - .5, 0, 4.2); lad.rotation.z = .25; g.add(lad);
+    for (const s of [-.5, .5]) mk(new THREE.BoxGeometry(.14, 4, .14), flat(0x8a5a2e), 0, 2, s, lad);
+    for (let k = 0; k < 6; k++) mk(new THREE.CylinderGeometry(.05, .05, 1, 5), flat(0x8a5a2e), 0, .4 + k * .65, 0, lad).rotation.x = Math.PI / 2;
+    mk(new THREE.ConeGeometry(1.5, 1.3, 7), hayM, 2.8, .65, 3.8, g); posts.push({ x: ba.x + 2.8, z: ba.z + 3.8, r: 1.3 });
+    // two stalls along the near-left wall, with a cow in one
+    const plk = T(planks('#a87444', '#5e3a1c', 1, .5));
+    for (const sx of [-4.6, -1.2, 2.2]) { mk(new THREE.BoxGeometry(.2, 1.5, 3), plk, sx, .75, -5.5, g); walls.push({ x0: ba.x + sx - .15, x1: ba.x + sx + .15, z0: ba.z - 7, z1: ba.z - 4 }); }
+    for (const sx of [-2.9, .5]) mk(new THREE.BoxGeometry(3.2, .16, .16), flat(0x5e3a1c), sx, 1.3, -4, g);
+    const patches = tex(64, 64, (x, w, h) => { x.fillStyle = '#fbf6ea'; x.fillRect(0, 0, w, h); x.fillStyle = '#2a2420'; for (const [a, b, r] of [[14, 18, 10], [44, 12, 8], [36, 44, 13], [6, 50, 7]]) { x.beginPath(); x.ellipse(a, b, r, r * .7, r, 0, 7); x.fill(); } });
+    const cow = new THREE.Group(); cow.position.set(-2.9, 0, -5.8); cow.rotation.y = .1; g.add(cow); ba.cow = cow;
+    const cm = T(patches);
+    mk(new THREE.BoxGeometry(2.4, 1.2, 1.1), cm, 0, 1.45, 0, cow);
+    for (const [lx, lz] of [[-.85, -.38], [-.85, .38], [.85, -.38], [.85, .38]]) { mk(new THREE.BoxGeometry(.28, .9, .28), cm, lx, .45, lz, cow); mk(new THREE.BoxGeometry(.3, .16, .3), flat(0x2a2420), lx, .08, lz, cow); }
+    const head = new THREE.Group(); head.position.set(1.45, 1.75, 0); cow.add(head); ba.cowHead = head;
+    mk(new THREE.BoxGeometry(.75, .7, .7), cm, 0, 0, 0, head);
+    mk(new THREE.BoxGeometry(.35, .42, .62), flat(0xf2a8a8), .48, -.14, 0, head);
+    for (const s of [-1, 1]) { mk(new THREE.BoxGeometry(.06, .08, .08), flat(0x2a2420), .66, -.1, s * .14, head); mk(new THREE.BoxGeometry(.1, .1, .1), flat(0x111111), .36, .14, s * .26, head);
+      const horn = mk(new THREE.ConeGeometry(.07, .32, 5), flat(0xf4ead2), -.1, .46, s * .26, head); horn.rotation.x = -s * .4;
+      const ear = mk(new THREE.BoxGeometry(.1, .14, .3), cm, -.1, .2, s * .48, head); ear.rotation.x = s * .5; }
+    const tail = mk(new THREE.CylinderGeometry(.04, .04, .9, 4), cm, -1.25, 1.2, 0, cow); tail.rotation.z = -.2; ba.cowTail = tail;
+    mk(new THREE.BoxGeometry(.9, .5, .5), plk, -.5, .25, -6.5, g);
+    mk(new THREE.BoxGeometry(.8, .1, .4), hayM, -.5, .52, -6.5, g);
+    walls.push({ x0: ba.x - 4.7, x1: ba.x + 2.3, z0: ba.z - 7, z1: ba.z - 4.4 });
+    // tools hung on the back wall above the stalls: a pitchfork, a rake, a horseshoe and a coil of rope
+    const tw = new THREE.Group(); tw.position.set(0, 0, -6.95); g.add(tw);
+    for (const [tx, ty, rot] of [[-3.6, 3.2, .1], [1.2, 3.2, -.08]]) {
+      const t = new THREE.Group(); t.position.set(tx, ty, .1); t.rotation.z = rot; tw.add(t);
+      mk(new THREE.BoxGeometry(.08, 2.4, .08), flat(0xa87444), 0, 0, 0, t);
+      if (tx < 0) for (const s of [-.18, 0, .18]) mk(new THREE.BoxGeometry(.04, .5, .04), flat(0x8a929e), s, 1.4, 0, t);
+      else { mk(new THREE.BoxGeometry(.7, .06, .06), flat(0x8a929e), 0, 1.22, 0, t); for (let k = -3; k <= 3; k++) mk(new THREE.BoxGeometry(.03, .2, .03), flat(0x8a929e), k * .1, 1.33, 0, t); }
+    }
+    mk(new THREE.TorusGeometry(.22, .05, 5, 10, Math.PI * 1.6), flat(0x8a929e), -1.2, 3.9, .1, tw).rotation.z = -Math.PI * .3;
+    mk(new THREE.TorusGeometry(.35, .1, 5, 12), flat(0xc9a878), 3.5, 3.4, .12, tw);
+    mk(new THREE.TorusGeometry(.25, .1, 5, 12), flat(0xc9a878), 3.5, 3.3, .2, tw);
+    // milk cans, a wheelbarrow, a water trough and lanterns
+    for (const [mx2, mz2] of [[-6.4, 4.6], [-5.8, 5.4], [-5.2, 4.8]]) {
+      mk(new THREE.CylinderGeometry(.28, .3, .8, 10), flat(0xb8c2cc), mx2, .4, mz2, g); mk(new THREE.CylinderGeometry(.16, .26, .3, 10), flat(0xb8c2cc), mx2, .95, mz2, g); mk(new THREE.CylinderGeometry(.18, .18, .08, 10), flat(0x8a949e), mx2, 1.13, mz2, g);
+    }
+    posts.push({ x: ba.x - 5.8, z: ba.z + 5, r: .9 });
+    const wb = new THREE.Group(); wb.position.set(-.8, 0, 3.4); wb.rotation.y = .5; g.add(wb);
+    mk(new THREE.BoxGeometry(1.5, .5, 1), flat(0x3d7f4f), 0, .7, 0, wb); mk(new THREE.BoxGeometry(1.3, .3, .8), hayM, 0, .88, 0, wb);
+    mk(new THREE.CylinderGeometry(.28, .28, .1, 10), flat(0x333333), .9, .3, 0, wb).rotation.x = Math.PI / 2;
+    for (const s of [-.35, .35]) { mk(new THREE.BoxGeometry(1.4, .08, .08), flat(0xa87444), -.8, .62, s, wb); mk(new THREE.BoxGeometry(.08, .5, .08), flat(0x555555), -.3, .25, s, wb); }
+    posts.push({ x: ba.x - .8, z: ba.z + 3.4, r: 1 });
+    mk(new THREE.BoxGeometry(2.6, .7, 1), flat(0x6f7a86), 3, .35, -5.9, g);
+    mk(new THREE.BoxGeometry(2.3, .05, .75), flat(0x2f9df0), 3, .68, -5.9, g);
+    walls.push({ x0: ba.x + 1.7, x1: ba.x + 4.3, z0: ba.z - 6.4, z1: ba.z - 5.4 });
+    for (const [lx, lz] of [[-3, 0], [3, 0]]) {
+      mk(new THREE.CylinderGeometry(.02, .02, 2.2, 4), flat(0x333333), lx, 7.2, lz, g);
+      mk(new THREE.BoxGeometry(.36, .5, .36), flat(0xffd34d, { emissive: 0xb07a00 }), lx, 5.9, lz, g);
+    }
+    const l = new THREE.PointLight(0xffd08a, .9, 26); l.position.set(0, 5, 0); g.add(l);
+  }
+  doors.push({ ...coopDoor, room: co }); doors.push({ ...barnDoor, room: ba });
+  return { co, ba };
 }
 // Snowy Peaks home: an igloo (with the nest boxes) and an ice cave where the coop and barn stand on the farm.
 // They use building() for walls you bump into and the "roof" that hides when you walk in; the box walls are invisible.
@@ -656,18 +848,8 @@ function snowHome(y) {
     csign.rotation.y = -Math.PI / 2;
   }
 
-  // ---- interiors: rooms built off the edge of the map, each with a fixed camera.
-  // Walking through a doorway fades to black and puts the chicken in the room; the glowing exit brings it back out.
-  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const daylight = new THREE.MeshBasicMaterial({ color: 0xe6f6ff });
-  const room = (o) => { const g = new THREE.Group(); g.position.set(o.x, o.y, o.z); scene.add(g); o.g = g; o.center = V(o.x + o.look[0], o.y + o.look[1], o.z + o.look[2]); o.cam = V(o.x + o.camAt[0], o.y + o.camAt[1], o.z + o.camAt[2]); return o; };
-
-  // hand-painted textures for the interiors, drawn once into small canvases (N64 sized, softly filtered)
-  const tex = (w, h, draw, rx = 1, ry = 1) => {
-    const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); draw(x, w, h);
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); return t;
-  };
-  const speckle = (x, w, h, n, col, s = 2) => { for (let i = 0; i < n; i++) { x.fillStyle = col(); x.fillRect(rnd() * w, rnd() * h, s, s); } };
+  // ---- interiors (see makeRoom): textures for snow, rock and ice
+  const room = makeRoom;
   const snowBlocks = (rx, ry) => tex(128, 64, (x, w, h) => {
     x.fillStyle = '#8ea6c2'; x.fillRect(0, 0, w, h);
     for (let r = 0; r < 2; r++) for (let b = -1; b < 2; b++) {
@@ -694,7 +876,6 @@ function snowHome(y) {
     x.strokeStyle = 'rgba(255,255,255,.7)'; x.lineWidth = 2;
     for (let i = 0; i < 9; i++) { x.beginPath(); const cx = rnd() * w; x.moveTo(cx, 0); x.bezierCurveTo(cx + 8, h * .3, cx - 8, h * .7, cx + (rnd() - .5) * 6, h); x.stroke(); }
   }, rx, ry);
-  const T = (map, o = {}) => new THREE.MeshLambertMaterial({ map, ...o });
 
   // the ice cavern
   const cr = room({ label: 'In the ice cave', x: 600, y: -300, z: 600, ax: 14.2, az: 10.2, camAt: [-3, 6.5, 7.5], look: [2, 1, -.5],
@@ -909,6 +1090,19 @@ function addModel(key, m) {
       const re = new RegExp('^(ChickenLeg|ChickenToe|SilkieFootFluff|SilkieLegFluff)' + side);
       chick.children.slice().forEach(c => { if (re.test(c.name.replace(/[._]/g, ''))) piv.attach(c); });
       entry.legs.push({ o: piv, ph: side === 'L' ? 0 : Math.PI });
+      // the modelled toes are thin spikes angled down from the ankle, which read as a foot on tiptoe (or on backwards).
+      // Swap them for a flat chicken foot: three splayed toes forward and a short one back.
+      const toes = piv.children.filter(c => c.isMesh && /^ChickenToe/.test(c.name.replace(/[._]/g, '')));
+      if (toes.length) {
+        m.updateMatrixWorld(true);
+        const v = new THREE.Vector3(), lo = new THREE.Vector3(1e9, 1e9, 1e9), hi = new THREE.Vector3(-1e9, -1e9, -1e9);
+        for (const t of toes) { const pa = t.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { piv.worldToLocal(v.fromBufferAttribute(pa, i).applyMatrix4(t.matrixWorld)); lo.min(v); hi.max(v); } }
+        const fx = (lo.x + hi.x) / 2, fy = lo.y + .025, fz = lo.z + .02, mat = toes[0].material;
+        toes.forEach(t => { t.visible = false; });
+        const toe = (a, L) => { const b = new THREE.Mesh(new THREE.BoxGeometry(.055, .045, L), mat); b.position.set(fx + Math.sin(a) * L / 2, fy, fz + Math.cos(a) * L / 2); b.rotation.y = a; piv.add(b); };
+        for (const a of [-.5, 0, .5]) toe(a, .3);
+        toe(Math.PI, .13);
+      }
     }
   }
   if (copter) {
@@ -1598,7 +1792,8 @@ let heading = 0, pitch = 0, roll = 0, state = 'loading', score = 0, combo = 1, w
 const MIN_CLEAR = 6, MAX_ALT = 70, BOUND = 210;
 // mode: fly, land (auto descent), stow (folding the copter), walk, unstow, lift (climbing away)
 let mode = 'fly', modeT = 0, walkSpd = 0, gait = 0, flapT = 0;
-const foot = () => (models[who] && models[who].foot) || 1.1;
+const ROOM_SCALE = .6;   // the chicken is drawn smaller indoors, in proportion to the furniture
+const foot = () => ((models[who] && models[who].foot) || 1.1) * (room ? ROOM_SCALE : 1);
 const onFoot = () => mode === 'stow' || mode === 'walk' || mode === 'unstow';
 function stowAmount() {
   if (mode === 'stow') return smooth(.1, .9, modeT);
@@ -1867,12 +2062,12 @@ function groundStep(h, inp) {
     pos.y = groundH(pos.x, pos.z) + foot();
     if (modeT >= .9) { mode = mode === 'stow' ? 'walk' : 'lift'; modeT = 0; updateModeUi(); }
   } else if (mode === 'walk') {
-    const want = warp ? 0 : inp.fwd * (inp.fwd > 0 ? 5.5 : 3);
+    const want = warp ? 0 : inp.fwd * (inp.fwd > 0 ? 5.5 : 3) * (room ? .7 : 1);
     walkSpd += (want - walkSpd) * Math.min(1, 8 * h);
     const ox = pos.x, oz = pos.z;
     pos.x += F.x * walkSpd * h; pos.z += F.z * walkSpd * h;
     bump(pos, .7);
-    if (room ? ((pos.x - room.x) / room.ax) ** 2 + ((pos.z - room.z) / room.az) ** 2 > 1 : isWater(pos.x, pos.z) || Math.hypot(pos.x, pos.z) > BOUND) { pos.x = ox; pos.z = oz; walkSpd = 0; }
+    if (room ? offFloor(room, pos.x, pos.z) : isWater(pos.x, pos.z) || Math.hypot(pos.x, pos.z) > BOUND) { pos.x = ox; pos.z = oz; walkSpd = 0; }
     if (!warp) {
       if (room) { if (Math.hypot(pos.x - room.x - room.exit.x, pos.z - room.z - room.exit.z) < room.exit.r) goOut(); }
       else for (const d of doors) if (Math.hypot(pos.x - d.x, pos.z - d.z) < d.r) { goIn(d); break; }
@@ -1992,6 +2187,7 @@ function frame(now) {
   cooldown = Math.max(0, cooldown - dt);
 
   rig.position.copy(pos);
+  rig.scale.setScalar(room ? ROOM_SCALE : 1);
   rig.rotation.y = heading;
   const e = models[who], st = stowAmount(), sp = spool();
   const stride = mode === 'walk' ? clamp(Math.abs(walkSpd) / 5.5, 0, 1) : 0;
@@ -2008,7 +2204,7 @@ function frame(now) {
   for (const b of buildings) b.roof.visible = !(onFoot() && (insideOf(b, pos.x, pos.z, .3) || (insideOf(b, camPos.x, camPos.z) && camPos.y < b.top)));
   const gy = Math.max(groundH(pos.x, pos.z), WATER_Y), agl = pos.y - gy;
   blob.position.set(pos.x, gy + .08, pos.z);
-  blob.scale.setScalar(clamp(3.2 - agl * .03, 1.2, 3.2) * (1 - .55 * st));
+  blob.scale.setScalar(clamp(3.2 - agl * .03, 1.2, 3.2) * (1 - .55 * st) * (room ? ROOM_SCALE : 1));
   shadowMat.opacity = clamp(.45 - agl * .005, .15, .45);
   if (humGain) humGain.gain.value = (state === 'play' ? .02 + Math.hypot(vel.x, vel.z) * .002 : .012) * sp;
   if (hum) hum.frequency.value = 80 + Math.hypot(vel.x, vel.z) * 3 + Math.abs(vel.y) * 2;

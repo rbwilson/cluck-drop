@@ -31,6 +31,10 @@ On a phone or tablet, use the on-screen stick and the climb, descend and EGG but
 - Wind pushes falling eggs and gets stronger each wave. The arrow under the radar shows which way it blows.
 - Golden eggs score triple.
 
+## Indoors
+
+Walk into the coop or the barn (or, on Snowy Peaks, the igloo or the ice cave) and the screen fades into a room of its own with a fixed camera, hand-painted textures and furniture. The coop has the nest boxes, a roosting ladder, a cushion bed, a window onto the hills and a portrait of a proud hen; the barn has a hayloft, a cow in her stall and tools on the wall. The chicken is drawn smaller indoors so it fits the furniture. Walk back to the glowing doorway to go outside.
+
 ## Levels
 
 - **Farm**: green hills, mesas, a lake, tractors and the farmer's pickup.
