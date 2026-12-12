@@ -79,6 +79,35 @@ button:disabled{opacity:.6}
 @media(max-width:380px){#pause .row{grid-template-columns:1fr}}
 #bLand{position:absolute;right:18px;bottom:calc(172px + env(safe-area-inset-bottom));pointer-events:auto;font-size:20px;padding:4px 18px;min-height:48px}
 @media(pointer:coarse){#alt{bottom:auto;top:64px;font-size:18px}#radar{width:104px;height:104px}#hint{display:none}}
+/* phones: smaller HUD so the score, wave line, status and radar each keep their own spot */
+@media(max-width:600px),(max-height:500px){
+  #score{left:12px;top:6px;font-size:28px}
+  #combo{left:13px;top:40px;font-size:16px}
+  #wave{top:8px;font-size:19px}
+  #alt{top:36px;bottom:auto;font-size:15px}
+  #right{right:10px;top:8px;gap:4px}
+  #radar{width:84px;height:84px;border-width:3px}
+  #wind{font-size:15px;gap:4px}
+  #wind svg{width:22px;height:22px}
+  #pauseBtn{left:10px;top:66px;width:42px;height:42px;font-size:18px;border-radius:12px}
+  .ol{text-shadow:0 3px 0 var(--ink),2px 0 0 var(--ink),-2px 0 0 var(--ink),0 -2px 0 var(--ink),2px 2px 0 var(--ink),-2px 2px 0 var(--ink),2px -2px 0 var(--ink),-2px -2px 0 var(--ink)}
+  .pop{font-size:21px}
+  .pop.small{font-size:16px}
+  .pop.bull{font-size:28px}
+  .pop.banner{font-size:40px}
+}
+@media(max-width:600px){#menu .card p{font-size:15px}}
+/* phone held sideways: title beside the card, which scrolls if it still doesn't fit */
+@media(max-height:500px) and (orientation:landscape){
+  #menu{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);column-gap:16px;align-items:center;padding:10px max(3vw,env(safe-area-inset-right)) 10px max(3vw,env(safe-area-inset-left))}
+  #title{grid-column:1;grid-row:1;font-size:clamp(40px,8vw,72px)}
+  #menu .card{grid-column:2;grid-row:1;max-height:calc(100vh - 20px);overflow-y:auto;touch-action:pan-y;padding:12px 16px}
+  #menu .card p{font-size:14px;line-height:1.35}
+  #menu button{font-size:22px;min-height:44px;padding:5px 26px}
+  #menu .who{font-size:18px;min-height:40px}
+  #whoNote{margin-bottom:8px}
+  #pause .card{max-height:calc(100vh - 20px);overflow-y:auto}
+}
 @media(prefers-reduced-motion:reduce){.pop{animation-duration:.01s}}
 </style>
 </head>
