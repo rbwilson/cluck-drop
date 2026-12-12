@@ -51,6 +51,7 @@ button{touch-action:manipulation;font:400 26px 'Lilita One',Impact,sans-serif;co
 button:active{transform:translateY(4px);box-shadow:0 2px 0 var(--ink)}
 button:focus-visible{outline:4px solid #fff;outline-offset:3px}
 button:disabled{opacity:.6}
+#pickTitle{font-size:22px;margin:0 0 10px;color:var(--ink)}
 #pick{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:0 0 6px}
 .who{font-size:20px;padding:6px 18px;min-height:48px;background:#fff;box-shadow:0 4px 0 var(--ink)}
 .who[aria-checked=true]{background:var(--yolk)}
@@ -145,7 +146,8 @@ button:disabled{opacity:.6}
       <span><kbd>L</kbd></span><span>Land / take off</span>
       <span><kbd>Esc</kbd></span><span>Pause</span>
     </div>
-    <div id="pick" role="radiogroup" aria-label="Choose your flyer">
+    <h2 id="pickTitle" class="big">Choose your character</h2>
+    <div id="pick" role="radiogroup" aria-labelledby="pickTitle">
       <button class="who" role="radio" aria-checked="true" data-c="classic">Cluck</button>
       <button class="who" role="radio" aria-checked="false" data-c="silkie">Midnight</button>
     </div>
