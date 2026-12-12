@@ -33,7 +33,7 @@ On a phone or tablet, use the on-screen stick and the climb, descend and EGG but
 
 ## Landing
 
-Land and the copter packs away: the arms fold in, a canvas backpack's lid flips open, the copter drops inside and the lid shuts. Taking off runs it in reverse. Both Cluck and Midnight wear the pack, a small one on the harness between the wings.
+Land and the copter packs away: the arms fold in, a canvas backpack's lid flips open, the copter drops inside and the lid shuts. Taking off runs it in reverse. Both Cluck and Midnight wear the pack, a small one lying flat on the back.
 
 ## Camera
 

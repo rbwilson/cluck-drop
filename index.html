@@ -1115,7 +1115,7 @@ function addModel(key, m) {
     entry.copter = copter; entry.cBase = copter.position.clone();
     entry.parts = copter.children.map(c => ({ o: c, x: c.position.x, z: c.position.z, sc: c.scale.clone() }));
     // a canvas backpack on the chicken's back: when it lands the copter folds up and drops into it
-    const pk = new THREE.Group(); pk.position.set(entry.cBase.x, .5, -.12); pk.rotation.x = -.4; copter.parent.add(pk);   // on the harness between the wings, leaning back along the body
+    const pk = new THREE.Group(); pk.position.set(entry.cBase.x, .44, -.16); pk.rotation.x = Math.PI / 2; copter.parent.add(pk);   // lying flat on the back, lid toward the head
     const canvas = flat(0x9a6a3a), dark = flat(0x6e4622), brass = flat(0xe0b23a);
     mk(new THREE.BoxGeometry(.66, .7, .4), canvas, 0, 0, 0, pk);
     mk(new THREE.BoxGeometry(.7, .12, .44), dark, 0, -.33, 0, pk);
