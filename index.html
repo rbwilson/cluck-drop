@@ -194,6 +194,7 @@ button:disabled{opacity:.6}
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="chicken_copter.js"></script>
 <script src="chicken_silkie.js"></script>
+<script src="farmer.js"></script>
 <script>
 // iPhone browsers ignore user-scalable=no, so stop pinch and double-tap zoom here,
 // and undo any zoom a tab has kept from before
@@ -1630,13 +1631,36 @@ const people = [];
     const eggFace = new THREE.Group(); eggFace.position.set(0, .02, .5); head.add(eggFace); eggFace.visible = false;
     mk(new THREE.CircleGeometry(.36, 10), flat(0xfffaf0), 0, 0, .02, eggFace);
     mk(new THREE.CircleGeometry(.15, 8), flat(0xffc21a), .04, -.03, .03, eggFace);
-    const q = { g, legs, arms, head, eggFace, sc: o.sc, pitch: o.pitch, zone: o.zone, tx: o.zone.x, tz: o.zone.z, wait: rand(0, 2), ph: 0, angry: 0, eggT: 0, greetT: 0 };
+    const q = { g, body, farmer: o.hat === 'straw', legs, arms, head, eggFace, sc: o.sc, pitch: o.pitch, zone: o.zone, tx: o.zone.x, tz: o.zone.z, wait: rand(0, 2), ph: 0, angry: 0, eggT: 0, greetT: 0 };
     let x = o.zone.x, z = o.zone.z;
     for (let k = 0; k < 50 && !freeSpot(x, z, 1); k++) { x = o.zone.x + rand(-o.zone.r, o.zone.r); z = o.zone.z + rand(-o.zone.r, o.zone.r); }
     g.position.set(x, height(x, z), z);
     people.push(q);
     blockers.push({ x: o.zone.x, z: o.zone.z, r: o.zone.r + 6 });
   }
+}
+// the farmer, modelled in Blender (farmer.py): swap him in for the box figure once the model loads.
+// His limbs hang from pivots at the same joints, so walking, waving and fist-shaking work unchanged.
+if (window.FARMER_GLB) {
+  try {
+    const bin = atob(window.FARMER_GLB), buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    new THREE.GLTFLoader().parse(buf.buffer, '', g => {
+      const q = people.find(p => p.farmer), m = g.scene;
+      const parts = ['Farmer_LegL', 'Farmer_LegR', 'Farmer_ArmL', 'Farmer_ArmR', 'Farmer_Head'].map(n => findNode(m, n));
+      if (!q || parts.some(o => !o)) return;
+      m.traverse(o => {
+        if (!o.isMesh) return;
+        const old = o.material;   // flat-lit like the rest of the world, with crisp pixel textures
+        if (old.map) { old.map.magFilter = THREE.NearestFilter; old.map.minFilter = THREE.NearestFilter; old.map.generateMipmaps = false; }
+        o.material = flat(old.map ? 0xffffff : old.color, old.map ? { map: old.map } : {});
+      });
+      while (q.body.children.length) q.body.remove(q.body.children[0]);
+      q.body.add(m);
+      q.legs = parts.slice(0, 2); q.arms = parts.slice(2, 4); q.head = parts[4];
+      q.eggFace.position.set(0, .05, .5); q.head.add(q.eggFace);
+    }, () => {});
+  } catch (e) {}
 }
 function stepPeople(h) {
   const name = who === 'silkie' ? 'Midnight' : 'Cluck';

@@ -79,6 +79,7 @@ Your chicken lives on a farm, marked with a house on the radar. You start the ga
 - `chicken_copter.js`, `chicken_silkie.js`: the two player models (Cluck and Midnight), binary glTF encoded as base64 so the game also works when `index.html` is opened straight from disk.
 - `chicken_copter.glb`, `chicken_silkie.glb`: the same models as plain glTF files.
 - `chicken_copter.py`: the Blender script that builds the models. Run it in Blender's Scripting tab. Set `CHARACTER` at the top to `"classic"` or `"silkie"`.
+- `farmer.py`, `farmer.glb`, `farmer.js`: the farmer who wanders the yard (straw hat, grey beard, plaid shirt, suspenders and work boots). `farmer.py` builds him in Blender and exports the `.glb` itself when run from a shell.
 
 ## Run it locally
 
@@ -99,6 +100,18 @@ Then visit http://localhost:8000. An internet connection is needed for the 3D li
 ```bash
 python3 -c "import base64; d=open('chicken_copter.glb','rb').read(); open('chicken_copter.js','w').write('// Chicken Copter model (binary glTF exported from Blender), base64-encoded\nwindow.CHICKEN_GLB=\"'+base64.b64encode(d).decode()+'\";\n')"
 ```
+
+### The farmer
+
+```bash
+blender -b -P farmer.py -- farmer.glb
+```
+
+```bash
+python3 -c "import base64; d=open('farmer.glb','rb').read(); open('farmer.js','w').write('// Farmer model (binary glTF exported from Blender by farmer.py), base64-encoded\nwindow.FARMER_GLB=\"'+base64.b64encode(d).decode()+'\";\n')"
+```
+
+His arms, legs and head hang from pivots named `Farmer_ArmL`, `Farmer_ArmR`, `Farmer_LegL`, `Farmer_LegR` and `Farmer_Head`, which the game swings to make him walk and wave. Keep those names and joint positions if you change him.
 
 ## Brand
 
