@@ -2208,7 +2208,8 @@ function seaBody(g, shark) {
 }
 // ---- Aloha Island's humpback whale: a slow lap of the open sea beyond the canoes, its broad back just out of the water.
 // Land on it and it carries the chicken along (no sharks up there); every so often it blows a spout.
-const WHALE_SECS = [[12, .35, .3, .05], [11, 1.7, 1.1, 0], [9, 2.7, 1.75, .05], [6, 3.2, 2.2, 0], [3, 3.3, 2.3, 0], [0, 3, 2.1, .1], [-3, 2.4, 1.75, .2], [-6, 1.5, 1.15, .3], [-8.5, .8, .62, .35], [-10, .55, .45, .35]];
+// a humpback's lines: a broad, flat-topped head, a deep chest behind the flippers, a hump at the dorsal fin, and a tall, narrow tail stock
+const WHALE_SECS = [[13.3, .25, .18, -.2], [12.6, 1.05, .48, -.17], [11.2, 1.85, .82, -.12], [9.3, 2.55, 1.25, -.08], [7.3, 2.95, 1.75, -.1], [5.2, 3.15, 2.3, -.15], [2.6, 3.05, 2.5, -.1], [0, 2.75, 2.4, 0], [-3, 2.25, 2.1, .1], [-5.5, 1.65, 1.75, .25], [-8, 1, 1.35, .3], [-10.5, .52, .95, .3], [-12.1, .38, .62, .3]];
 function whaleSec(z) {   // the whale's cross-section at body position z: [half width, half height, centre height]
   for (let i = 0; i < WHALE_SECS.length - 1; i++) {
     const A = WHALE_SECS[i], B = WHALE_SECS[i + 1];
@@ -2219,7 +2220,7 @@ function whaleSec(z) {   // the whale's cross-section at body position z: [half 
   return null;
 }
 function whaleTop(x, z) {
-  if (!whale || room) return -1e9;
+  if (!whale || room || whale.breach) return -1e9;
   const W = whale.g.position, dx = x - W.x, dz = z - W.z;
   if (dx * dx + dz * dz > 170) return -1e9;
   const sy = Math.sin(whale.g.rotation.y), cy = Math.cos(whale.g.rotation.y);
@@ -2232,50 +2233,62 @@ function whaleTop(x, z) {
   return top > WATER_Y + .15 ? top : -1e9;
 }
 if (ISLE) {
-  const g = new THREE.Group(); scene.add(g);
-  const goof = { eyes: [], brows: [] };
-  const skin = flat(0xffffff, { vertexColors: true, side: THREE.DoubleSide }), dark = flat(0x2b3440), pale = flat(0xdfe5ea, { side: THREE.DoubleSide });
-  mk(loft(WHALE_SECS, 14, 0x2b3440, 0xdfe5ea), skin, 0, 0, 0, g);
-  // the knobbly head, blowhole, eyes and the long mouth line
-  for (let k = 0; k < 14; k++) mk(new THREE.SphereGeometry(.16, 6, 4), dark, rand(-.7, .7), 1.4 + rand(-.1, .1), 10.6 - k * .18, g);
-  mk(B3(.5, .12, .3), flat(0x14181e), 0, 2.2, 6.4, g);
+  const g = new THREE.Group(); g.rotation.order = 'YXZ'; scene.add(g);   // yaw, then pitch and roll in its own frame (for breaching)
+  const goof = { eyes: [], brows: [] }, TOP = 0x27313b, BELLY = 0xe9edf0;
+  const skin = flat(0xffffff, { vertexColors: true, side: THREE.DoubleSide }), dark = flat(TOP), pale = flat(0xf2f4f5, { side: THREE.DoubleSide, emissive: 0x5a6066 });
+  const knobM = flat(0x37424d), lineM = flat(0x14181e), pleatM = flat(0xaab3ba);
+  mk(loft(WHALE_SECS, 16, TOP, BELLY), skin, 0, 0, 0, g);
+  const onSkin = (z, a, sd = 1, out = 1.02) => { const [rx, ry, c] = whaleSec(z); return V(sd * rx * Math.cos(a) * out, c + ry * Math.sin(a), z); };
+  const tube = (pts, r, m) => mk(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 4, r, 5), m, 0, 0, 0, g);
+  // knobbly tubercles in rows along the flat top of the head, and along the lower lip
+  const knob = new THREE.SphereGeometry(.17, 6, 4);
+  for (let z = 12.6; z > 8.2; z -= .55) for (const a of [1.57, 1.25, 1.89]) { const p = onSkin(z, a + rand(-.05, .05)); mk(knob, knobM, p.x, p.y, p.z, g); }
   for (const sd of [1, -1]) {
-    mk(B3(.1, .22, .3), flat(0x0c0e12), sd * 2.45, -.25, 8.6, g);
-    // a big dopey grin that curls up at the corners, rosy cheeks, and huge googly eyes with happy raised brows
-    // the grin runs along the skin from the snout and curls up towards the eye
-    const onSkin = (z, a, out = 1.03) => { const [rx, ry, c] = whaleSec(z); return V(sd * rx * Math.cos(a) * out, c + ry * Math.sin(a), z); };
-    const smile = [11.4, 10.6, 9.7, 8.8, 8.1, 7.6].map((z, i) => onSkin(z, [.95, .82, .76, .8, .95, 1.18][i]));
-    mk(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(smile), 20, .1, 5), flat(0x14181e), 0, 0, 0, g);
-    const ck = onSkin(8.3, .62, 1.0), cheek = mk(new THREE.SphereGeometry(.5, 8, 6), flat(0xff6f9a), ck.x, ck.y, ck.z, g); cheek.scale.set(.3, .6, .9);
-    const eye = new THREE.Group(); eye.position.set(sd * 1.45, 2.05, 7.6); g.add(eye);
+    for (let z = 12.8; z > 9.4; z -= .7) { const p = onSkin(z, -.45, sd); mk(knob, knobM, p.x, p.y, p.z, g); }
+    // the long mouth line, sweeping back from the snout and curling up into a grin under the eye
+    tube([[13.1, -.15], [12.4, -.2], [11.2, -.22], [10, -.18], [8.8, -.05], [7.9, .25], [7.4, .6]].map(([z, a]) => onSkin(z, a, sd, 1.03)), .1, lineM);
+    const ck = onSkin(7.75, .5, sd, 1), cheek = mk(new THREE.SphereGeometry(.45, 8, 6), flat(0xff6f9a), ck.x, ck.y, ck.z, g); cheek.scale.set(.3, .6, .9);
+    // pleats running down the throat to the belly
+    for (let k = 0; k < 5; k++) tube([12.4, 10, 7.5, 5, 2.5].map(z => onSkin(z, -1.57 + sd * (.14 + k * .2), 1, 1.015)), .05, pleatM);
+    // huge googly eyes just above the mouth corners, with happy raised brows
+    const eye = new THREE.Group(); eye.position.copy(onSkin(7.1, .75, sd, .96)); g.add(eye);
     mk(new THREE.SphereGeometry(.62, 12, 9), flat(0xffffff), 0, 0, 0, eye);
     const pupil = new THREE.Group(); eye.add(pupil);
     mk(new THREE.SphereGeometry(.3, 10, 7), flat(0x111111), 0, 0, .45, pupil).scale.z = .5;
-    mk(new THREE.SphereGeometry(.08, 6, 4), flat(0xffffff), .1, .1, .6, pupil);   // a twinkle
-    const brow = mk(B3(.7, .12, .14), dark, sd * 1.45, 2.95, 7.6, g); brow.rotation.z = sd * -.3;
-    goof.eyes.push({ eye, pupil, sd }); goof.brows.push(brow);
-    // the humpback's long white flippers, knobbled along the leading edge
-    const fl = new THREE.Group(); fl.position.set(sd * 2.9, -1, 6); fl.rotation.set(-.15, sd * .55, sd * -.28); g.add(fl);
-    const f = mk(fin([[0, .8], [0, -.8], [6.8, -.2], [7.2, .2], [6.6, .5]], .22).rotateX(Math.PI / 2), pale, 0, 0, 0, fl); f.scale.x = sd;
-    for (let k = 0; k < 6; k++) mk(new THREE.SphereGeometry(.17, 5, 4), pale, sd * (.7 + k * 1.05), 0, .75 - k * .1, fl);
+    mk(new THREE.SphereGeometry(.08, 6, 4), flat(0xffffff), .1, .1, .6, pupil);
+    const brow = mk(B3(.7, .12, .14), dark, eye.position.x, eye.position.y + .85, eye.position.z, g); brow.rotation.z = sd * -.3;
+    goof.eyes.push({ eye, pupil, sd, by: brow.position.y }); goof.brows.push(brow);
+    // the humpback's famous flippers: a third of its length, white, with a scalloped leading edge
+    const lead = [], N = 9;
+    for (let k = 0; k <= N; k++) { const u = k / N; lead.push([u * 8, .55 + (1 - u) * .35 - u * u * .6 + (k % 2 ? .18 : 0)]); }
+    const trail = [[8.2, -.25], [6, -.45], [3.5, -.7], [1.2, -.85], [0, -.75]];
+    const fl = new THREE.Group(); fl.position.copy(onSkin(6.4, -.7, sd, .9)); fl.rotation.set(0, sd * .5, sd * -.35); g.add(fl);
+    const fm = mk(fin([...lead, ...trail], .22).rotateX(Math.PI / 2), pale, 0, 0, 0, fl); fm.scale.x = sd;
+    goof.flips = goof.flips || []; goof.flips.push({ fl, sd });
   }
-  // pleats down the throat
-  for (let k = -3; k <= 3; k++) mk(B3(.06, .06, 5.5), flat(0x9aa4ac), k * .38, -2.05 + Math.abs(k) * .08, 7.5, g);
-  mk(fin([[.6, 0], [-.9, 0], [-1, .7], [-.4, .5]], .3).rotateY(-Math.PI / 2), dark, 0, 1.9, -4.5, g);   // the little dorsal hump
-  const tail = new THREE.Group(); tail.position.z = -10; tail.position.y = .35; g.add(tail);
-  mk(loft([[.2, .55, .45, 0], [-1.6, .3, .26, 0], [-2.2, .2, .18, 0]], 10, 0x2b3440, 0xdfe5ea), skin, 0, 0, 0, tail);
-  const finDark = flat(0x2b3440, { side: THREE.DoubleSide });
-  for (const sd of [1, -1]) {   // broad flukes, pale underneath, with a notch in the middle
-    const fk = mk(fin([[0, -1.9], [2.2, -3.4], [4.3, -3.2], [3.6, -2.6], [.4, -1.6]], .18).rotateX(Math.PI / 2), finDark, 0, 0, 0, tail); fk.scale.x = sd;
-    const under = mk(fin([[0, -1.9], [2.2, -3.4], [4.3, -3.2], [3.6, -2.6], [.4, -1.6]], .02).rotateX(Math.PI / 2), pale, 0, -.11, 0, tail); under.scale.x = sd;
+  // twin blowholes
+  for (const sd of [1, -1]) mk(B3(.18, .1, .45), lineM, sd * .2, whaleSec(5.6)[1] + whaleSec(5.6)[2] + .02, 5.6, g);
+  // a small hooked dorsal fin on a hump, and the knuckles along the ridge behind it
+  const hump = whaleSec(-5.5);
+  mk(fin([[.9, 0], [-.9, 0], [-1.15, .75], [-.75, .55]], .3).rotateY(-Math.PI / 2), dark, 0, hump[1] + hump[2] - .1, -5.5, g);
+  for (let z = -7; z > -10.6; z -= .9) { const s2 = whaleSec(z); mk(knob, dark, 0, s2[1] + s2[2], z, g).scale.set(1.2, 1, 1.6); }
+  // tail: the stock and broad flukes, black on top and white underneath, with a ragged trailing edge
+  const tail = new THREE.Group(); tail.position.set(0, .3, -12); g.add(tail);
+  mk(loft([[.2, .4, .65, 0], [-1, .25, .35, 0], [-1.7, .2, .2, 0]], 10, TOP, BELLY), skin, 0, 0, 0, tail);
+  const fluke = [[0, -1.3], [1.4, -1.6], [2.9, -2.2], [4.3, -2.9], [4.7, -3.4], [4.1, -3.45], [3.6, -3.2], [3.1, -3.4], [2.6, -3.1], [2.1, -3.3], [1.6, -3.05], [1.1, -3.2], [.5, -2.9], [0, -3.05]];
+  const finTop = flat(TOP, { side: THREE.DoubleSide });
+  for (const sd of [1, -1]) {
+    mk(fin(fluke, .2).rotateX(Math.PI / 2), finTop, 0, 0, 0, tail).scale.x = sd;
+    mk(fin(fluke, .02).rotateX(Math.PI / 2), pale, 0, -.12, 0, tail).scale.x = sd;
   }
   // a spout: a column of white spray that rises and drifts
   const sprayM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .8, depthWrite: false });
   const spray = Array.from({ length: 26 }, () => { const m = mk(new THREE.IcosahedronGeometry(.35, 0), sprayM, 0, -99, 0); m.visible = false; return { m, v: V(0, 0, 0), life: 0 }; });
   const fishM = flat(0xff8a2a), flyer = new THREE.Group(); scene.add(flyer); flyer.visible = false;   // the odd fish that gets blown out with the spout
   mk(new THREE.IcosahedronGeometry(.45, 0), fishM, 0, 0, 0, flyer).scale.set(.6, .8, 1.2); mk(new THREE.ConeGeometry(.35, .5, 4).rotateX(-Math.PI / 2), fishM, 0, 0, -.7, flyer);
-  whale = { g, tail, spray, goof, flyer, fv: V(0, 0, 0), a: rand(0, 6.3), R: 272, w: -3.2 / 272, spoutT: 3, aboard: false, wig: 0, chatT: 2, blinkT: 3, bt: 0 };
-  const placeWhale = () => { whale.g.position.set(Math.cos(whale.a) * whale.R, WATER_Y - .95 + .12 * Math.sin(whale.bt * .9), Math.sin(whale.a) * whale.R); whale.g.rotation.y = Math.atan2(-Math.sin(whale.a) * Math.sign(whale.w), Math.cos(whale.a) * Math.sign(whale.w)); };
+  whale = { g, tail, spray, goof, flyer, fv: V(0, 0, 0), a: rand(0, 6.3), R: 272, w: -3.2 / 272, spoutT: 3, aboard: false, wig: 0, chatT: 2, blinkT: 3, bt: 0,
+    waveT: 0, waveSide: 0, tailT: 0, breach: null, breachT: rand(14, 24) };
+  const placeWhale = () => { whale.g.position.set(Math.cos(whale.a) * whale.R, WATER_Y - .35 + .12 * Math.sin(whale.bt * .9), Math.sin(whale.a) * whale.R); whale.g.rotation.y = Math.atan2(-Math.sin(whale.a) * Math.sign(whale.w), Math.cos(whale.a) * Math.sign(whale.w)); };
   whale.place = placeWhale; placeWhale();
 }
 function song() {   // a goofy whale song: a low, wobbly hoo-hooo
@@ -2283,12 +2296,39 @@ function song() {   // a goofy whale song: a low, wobbly hoo-hooo
   tone(140, 210, .5, 'sine', .14); tone(210, 160, .6, 'sine', .12, .5); tone(170, 250, .7, 'triangle', .08, 1.05);
 }
 function spout() {
-  const W = whale.g, top = W.localToWorld(V(0, 2.3, 6.4));
+  const W = whale.g, top = W.localToWorld(V(0, 2.3, 5.6));
   for (const s of whale.spray) { s.m.visible = true; s.m.position.copy(top); s.v.set(rand(-.9, .9), rand(9, 15), rand(-.9, .9)); s.life = rand(.9, 1.5); s.m.scale.setScalar(rand(.6, 1.3)); }
   if (Math.hypot(top.x - pos.x, top.z - pos.z) < 60) { tone(900, 200, .9, 'sawtooth', .05); tone(400, 120, 1, 'sine', .08); }
   if (Math.random() < .35 && Math.hypot(top.x - pos.x, top.z - pos.z) < 70) {   // whoops, swallowed a fish
     whale.flyer.visible = true; whale.flyer.position.copy(top); whale.fv.set(rand(-4, 4), 16, rand(-4, 4));
     setTimeout(() => { const at = whale.flyer.position.clone(); pop(at, ['Oops! Sorry, Kevin!', 'Bless me!', 'Hic!'][Math.floor(rand(0, 3))], 'small'); }, 350);
+  }
+}
+// a breach: when nobody is riding, it now and then hurls itself out of the sea, rolls onto its side and crashes back down
+function stepBreach(h) {
+  const W = whale.g, P = W.position;
+  if (!whale.breach) {
+    if (!whale.aboard && (whale.breachT -= h) <= 0 && Math.hypot(pos.x - P.x, pos.z - P.z) > 25) whale.breach = { t: 0 };
+    else return;
+  }
+  const B = whale.breach, T = 2.4;
+  B.t += h;
+  const u = Math.min(1, B.t / T);
+  if (B.t < T) {
+    P.y += Math.sin(u * Math.PI) * 13;
+    W.rotation.x = -1.25 * Math.cos(u * Math.PI * .5) + .3 * u;
+    W.rotation.z = 1.4 * smooth(.25, .8, u);
+    whale.goof.flips.forEach(f => f.fl.rotation.z = f.sd * (.6 + Math.sin(clock * 9) * .2));
+  } else {
+    if (!B.splashed) {
+      B.splashed = true; const at = P.clone(); at.y = WATER_Y;
+      splash(at, 26); for (let i = 0; i < 6; i++) ripple(P.x + rand(-5, 5), P.z + rand(-5, 5), 3 + i);
+      if (Math.hypot(at.x - pos.x, at.z - pos.z) < 120) { boom(.5); pop(at.setY(WATER_Y + 4), 'SPLOOSH!', 'bull'); }
+    }
+    const k = Math.min(1, (B.t - T) / 1.4);
+    W.rotation.x = .3 * (1 - k); W.rotation.z = 1.4 * (1 - k);
+    P.y -= Math.sin(k * Math.PI) * 2.5;
+    if (k >= 1) { whale.breach = null; W.rotation.x = 0; W.rotation.z = 0; whale.breachT = rand(22, 38); }
   }
 }
 function stepWhale(h) {
@@ -2300,7 +2340,16 @@ function stepWhale(h) {
   if (riding) { const sy = Math.sin(W.rotation.y), cy = Math.cos(W.rotation.y), dx = pos.x - P.x, dz = pos.z - P.z; lz = dx * sy + dz * cy; lx = dx * cy - dz * sy; }
   const yaw0 = W.rotation.y;
   whale.a += whale.w * h; whale.bt += h; whale.place();
-  whale.tail.rotation.x = Math.sin(clock * 1.1) * .22;
+  // the tail beats slowly; now and then it lifts its flukes right out of the water to wave
+  whale.tailT = Math.max(0, whale.tailT - h);
+  const lift = Math.sin(Math.min(1, whale.tailT / 2.4) * Math.PI);
+  whale.tail.rotation.x = Math.sin(clock * 1.1) * .22 * (1 - lift) + lift * (1.05 + Math.sin(clock * 6) * .15);
+  whale.waveT = Math.max(0, whale.waveT - h);
+  whale.goof.flips.forEach((f, i) => {
+    const up = i === whale.waveSide ? Math.sin(Math.min(1, whale.waveT / 2) * Math.PI) : 0;
+    f.fl.rotation.z = f.sd * (-.35 + up * (1.6 + Math.sin(clock * 8) * .25));
+  });
+  stepBreach(h);
   if (riding) {
     const sy = Math.sin(W.rotation.y), cy = Math.cos(W.rotation.y);
     pos.x = P.x + lx * cy + lz * sy; pos.z = P.z - lx * sy + lz * cy;
@@ -2310,12 +2359,13 @@ function stepWhale(h) {
     if (whale.aboard && (whale.chatT -= h) <= 0) {   // it chats away to its passenger
       whale.chatT = rand(4, 6.5); song();
       const at = W.localToWorld(V(0, 3.5, 9));
+      if (Math.random() < .5) { whale.waveT = 2; whale.waveSide = Math.random() < .5 ? 0 : 1; } else whale.tailT = 2.4;   // and waves a flipper, or its tail
       pop(at, ['Hop on, little buddy!', 'Wheee!', 'Best. Day. Ever!', "You're my best friend!", 'Next stop: nowhere!', 'I love you, tiny bird!', 'La la laaa!'][Math.floor(rand(0, 7))], 'small');
     }
   } else whale.aboard = false;
   // goofy: a happy wiggle, googly pupils that jiggle (and watch the chicken when it's close), the odd slow blink, bouncing brows
   whale.wig = Math.max(0, whale.wig - h);
-  W.rotation.z = Math.sin(clock * 7) * .12 * Math.min(1, whale.wig) + Math.sin(clock * .7) * .03;
+  if (!whale.breach) W.rotation.z = Math.sin(clock * 7) * .12 * Math.min(1, whale.wig) + Math.sin(clock * .7) * .03;
   const near = Math.hypot(pos.x - P.x, pos.z - P.z) < 50;
   whale.blinkT -= h;
   for (const e of whale.goof.eyes) {
@@ -2324,7 +2374,7 @@ function stepWhale(h) {
     e.eye.scale.y = whale.blinkT < .15 ? .15 : 1;
   }
   if (whale.blinkT < 0) whale.blinkT = rand(2.5, 5);
-  whale.goof.brows.forEach((b, i) => b.position.y = 2.95 + Math.max(0, Math.sin(clock * 3 + i)) * .15 + (whale.aboard ? .1 : 0));
+  whale.goof.brows.forEach((b, i) => b.position.y = whale.goof.eyes[i].by + Math.max(0, Math.sin(clock * 3 + i)) * .15 + (whale.aboard ? .1 : 0));
   if (whale.flyer.visible) {
     const F = whale.flyer; whale.fv.y -= 22 * h; F.position.addScaledVector(whale.fv, h); F.rotation.x += h * 12; F.rotation.y += h * 7;
     if (F.position.y < WATER_Y) { F.visible = false; ripple(F.position.x, F.position.z, 1); }
