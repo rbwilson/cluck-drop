@@ -35,6 +35,10 @@ On a phone or tablet, use the on-screen stick and the climb, descend and EGG but
 
 Land and the copter packs away: the arms fold in, a canvas backpack's lid flips open, the copter drops inside and the lid shuts. Taking off runs it in reverse. Both Cluck and Midnight wear the pack, a small one lying flat on the back.
 
+## Recording a video
+
+Turn on **Clean screen** to record gameplay without the HUD: open the pause menu and tap **Clean screen**, press **H** on a keyboard, or open the game with `?rec` on the end of the link (https://cluck-drop.vercel.app/?rec). It hides the score, wave counter, radar, wind, height and hints. On a phone the touch controls turn invisible but still work where they always are. The pause button stays as a faint ghost so you can turn clean screen off again. On iPhone, start the screen recording from Control Centre, then tap the game to play.
+
 ## Camera
 
 Press C (or tap the camera button under pause) to switch between three views: behind the chicken, in front looking back at its face, and from the side. It works flying and walking; indoor rooms keep their fixed cameras.

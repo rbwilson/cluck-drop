@@ -126,6 +126,11 @@ button:disabled{opacity:.6}
   #pause .card{max-height:calc(100vh - 20px);overflow-y:auto}
 }
 @media(prefers-reduced-motion:reduce){.pop{animation-duration:.01s}}
+/* clean screen for recording video: no HUD, invisible (but working) touch controls, a faint pause button to get out */
+body.rec #score,body.rec #combo,body.rec #wave,body.rec #right,body.rec #alt,body.rec #hint,body.rec #camBtn{display:none}
+body.rec #touch{opacity:0}
+body.rec #pauseBtn{opacity:.22}
+#recBtn{margin-top:10px}
 </style>
 </head>
 <body>
@@ -149,7 +154,8 @@ button:disabled{opacity:.6}
       <button id="resume">Resume</button>
       <button id="toMenu" class="alt">Main menu</button>
     </div>
-    <p class="note"><span class="kb"><kbd>Esc</kbd> or <kbd>P</kbd> to resume<br></span>Main menu ends this run</p>
+    <button id="recBtn" class="alt">Clean screen: off</button>
+    <p class="note"><span class="kb"><kbd>Esc</kbd> or <kbd>P</kbd> to resume · <kbd>H</kbd> clean screen<br></span>Clean screen hides the HUD and the touch buttons (they still work) for recording video. Tap the faint pause button to turn it off.<br>Main menu ends this run</p>
   </div>
 </div>
 <div id="menu">
@@ -235,12 +241,19 @@ const store = {
   get(k) { try { return localStorage.getItem('cluckdrop-' + k); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem('cluckdrop-' + k, v); } catch (e) {} },
 };
+const REC0 = new URLSearchParams(location.search).has('rec');   // read before ?level is stripped below
 // testing shortcut: ?level=snow opens and picks Snowy Peaks (?level=farm goes back to the farm)
 {
   const q = new URLSearchParams(location.search).get('level');
   if (q === 'snow') { store.set('unlocked', 'snow'); store.set('level', 'snow'); }
   if (q === 'farm') store.set('level', 'farm');
   if (q) history.replaceState(null, '', location.pathname);  // so a later reload from the menu isn't overridden
+}
+// clean screen for recording video: ?rec starts with it on; H or the pause menu toggles it
+let rec = REC0;
+function setRec(on) {
+  rec = on; document.body.classList.toggle('rec', on);
+  $('recBtn').textContent = 'Clean screen: ' + (on ? 'on' : 'off');
 }
 let snowOpen = store.get('unlocked') === 'snow';
 const LEVEL = store.get('level') === 'snow' && snowOpen ? 'snow' : 'farm';
@@ -2525,6 +2538,8 @@ function toMenu() {
 $('pauseBtn').addEventListener('click', () => setPaused(true));
 $('camBtn').addEventListener('click', cycleCam);
 $('resume').addEventListener('click', () => setPaused(false));
+$('recBtn').addEventListener('click', () => { setRec(!rec); setPaused(false); });
+setRec(rec);
 $('toMenu').addEventListener('click', toMenu);
 addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
 
@@ -2569,6 +2584,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyL') landOrFly();
   if (e.code === 'KeyC') cycleCam();
   if (e.code === 'KeyG') { retro = !retro; resize(); }
+  if (e.code === 'KeyH') setRec(!rec);
   if (e.code === 'Enter' && state === 'menu') start();
   if (state === 'menu' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
     const keys2 = Object.keys(WHO).filter(k => models[k]);
