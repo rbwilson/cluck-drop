@@ -39,7 +39,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#7fd0ff;color:var(--in
 #wind svg{width:34px;height:34px;flex:none}
 #radar{width:128px;height:128px;border-radius:50%;border:4px solid var(--ink);background:rgba(36,22,12,.35)}
 #alt{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);font-size:22px;white-space:nowrap}
-#hint{position:absolute;left:50%;bottom:54px;transform:translateX(-50%);background:rgba(255,248,232,.92);border:3px solid var(--ink);border-radius:12px;padding:3px 12px;font-weight:800;font-size:14px;white-space:nowrap}
+#hint{position:absolute;left:50%;bottom:54px;transform:translateX(-50%);background:rgba(255,248,232,.92);border:3px solid var(--ink);border-radius:12px;padding:3px 12px;font-weight:800;font-size:14px;width:max-content;max-width:calc(100vw - 24px);text-align:center;line-height:1.7}
 #hint:empty{display:none}
 #pops{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .pop{position:absolute;transform:translate(-50%,-50%);font-size:30px;animation:pop 1.2s ease-out forwards;white-space:nowrap}
@@ -93,16 +93,17 @@ button:disabled{opacity:.6}
 #camBtn svg{width:28px;height:28px}
 #pauseBtn{position:absolute;left:14px;top:96px;width:52px;height:52px;min-height:0;padding:0;font-size:22px;border-radius:14px;pointer-events:auto;background:var(--cream)}
 #fade{position:fixed;inset:0;background:#05080d;opacity:0;pointer-events:none}
-#pause{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(36,22,12,.5)}
-#pause.on{display:flex}
-#pause .card{max-width:420px;padding:24px 26px 20px}
-#pause h2{font-size:56px;line-height:1;margin:0 0 14px;color:var(--red)}
-#pauseInfo{display:flex;gap:10px;justify-content:center;margin:0 0 22px}
-#pauseInfo span{background:#fff;border:3px solid var(--ink);border-radius:12px;padding:4px 14px;font-weight:800;font-size:16px}
-#pauseInfo b{font:400 20px 'Lilita One',Impact,sans-serif;margin-left:6px}
-#pause .row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-#pause .row button{padding:8px 10px;white-space:nowrap}
-#pause .alt{background:#fff}
+#pause,#over{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(36,22,12,.5)}
+#pause.on,#over.on{display:flex}
+#pause .card,#over .card{max-width:420px;padding:24px 26px 20px}
+#pause h2,#over h2{font-size:56px;line-height:1;margin:0 0 14px;color:var(--red)}
+#pauseInfo,#overInfo{display:flex;gap:10px;justify-content:center;margin:0 0 22px}
+#pauseInfo span,#overInfo span{background:#fff;border:3px solid var(--ink);border-radius:12px;padding:4px 14px;font-weight:800;font-size:16px}
+#pauseInfo b,#overInfo b{font:400 20px 'Lilita One',Impact,sans-serif;margin-left:6px}
+#pause .row,#over .row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#pause .row button,#over .row button{padding:8px 10px;white-space:nowrap}
+#pause .alt,#over .alt{background:#fff}
+#overWhy{margin:0 0 14px;font-weight:800;font-size:17px}
 #pause .note{margin:24px 0 0;padding-top:14px;border-top:2px dashed rgba(36,22,12,.25);line-height:1.9}
 @media(max-width:380px){#pause .row{grid-template-columns:1fr}}
 #bLand{position:absolute;right:18px;bottom:calc(172px + env(safe-area-inset-bottom));pointer-events:auto;font-size:20px;padding:4px 18px;min-height:48px}
@@ -200,6 +201,17 @@ body.rec #pauseBtn{opacity:.22}
     </div>
     <button id="recBtn" class="alt">Clean screen: off</button>
     <p class="note"><span class="kb"><kbd>Esc</kbd> or <kbd>P</kbd> to resume · <kbd>H</kbd> clean screen<br></span>Clean screen hides the HUD and the touch buttons (they still work) for recording video. Tap the faint pause button to turn it off.<br>Main menu ends this run</p>
+  </div>
+</div>
+<div id="over" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+  <div class="card">
+    <h2 id="overTitle" class="big ol">Chomp!</h2>
+    <p id="overWhy">A shark ate your chicken.</p>
+    <p id="overInfo"></p>
+    <div class="row">
+      <button id="again">Start again</button>
+      <button id="overMenu" class="alt">Main menu</button>
+    </div>
   </div>
 </div>
 <div id="menu">
@@ -415,7 +427,12 @@ let room = null, warp = null;  // the interior the chicken is in (null outdoors)
 const groundH = (x, z) => room ? room.y : Math.max(height(x, z), WATER_Y);
 // how far the chicken sinks in: it wades in the shallows and floats low in deep water, bobbing on the ripples
 const floatDepth = (x, z) => room || SNOW ? 0 : smooth(WATER_Y + .1, WATER_Y - .9, height(x, z));
-const standY = (x, z) => { const k = floatDepth(x, z); return groundH(x, z) + foot() * (1 - .5 * k) + k * .06 * Math.sin(clock * 2.3); };
+// in water: stand on the bottom while the feet reach it, otherwise float with the waterline at the belly
+const swimK = (x, z) => room || SNOW ? 0 : smooth(foot() * .75, foot() * 1.15, WATER_Y - height(x, z));
+const standY = (x, z) => {
+  if (room || SNOW || height(x, z) > WATER_Y) return groundH(x, z) + foot();
+  return Math.max(height(x, z) + foot(), WATER_Y + foot() * .12 + .07 * Math.sin(clock * 2.3));
+};
 let waterTex = null;
 const isWater = (x, z) => !SNOW && height(x, z) < WATER_Y + .3 && (ISLE || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 16);
 
@@ -2098,6 +2115,68 @@ if (SNOW && window.YETI_GLB && cage) {
     }, () => {});
   } catch (e) {}
 }
+// ---- sharks and dolphins: one smooth body lofted from cross-sections (grey or blue above, pale below), with the tail
+// stock in its own group so the tail bends without coming apart, and fins cut from flat shapes
+function loft(secs, n = 10, top = 0x6f7f8c, low = 0xeef2f4) {
+  const T = new THREE.Color(top), L = new THREE.Color(low), pos = [], col = [];
+  const ring = ([z, rx, ry, cy]) => Array.from({ length: n }, (_, k) => { const a = k / n * Math.PI * 2; return [Math.cos(a) * rx, cy + Math.sin(a) * ry, z, Math.sin(a)]; });
+  const rings = secs.map(ring);
+  for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < n; k++) {
+    const A = rings[i][k], B = rings[i][(k + 1) % n], C = rings[i + 1][k], D = rings[i + 1][(k + 1) % n];
+    for (const v of [A, C, B, B, C, D]) { pos.push(v[0], v[1], v[2]); const c = v[3] < -.35 ? L : T; col.push(c.r, c.g, c.b); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+function fin(pts, depth = .07) {   // a flat fin from (x, y) points
+  const sh = new THREE.Shape(); sh.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(q => sh.lineTo(q[0], q[1]));
+  const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false }); g.translate(0, 0, -depth / 2); return g;
+}
+function seaBody(g, shark) {
+  const top = shark ? 0x6f7f8c : 0x5d8fb8, skinM = flat(0xffffff, { vertexColors: true }), finM = flat(top, { side: THREE.DoubleSide });
+  const along = geo => geo.rotateY(-Math.PI / 2);           // shape x -> body z (vertical fins)
+  const flatOut = geo => geo.rotateX(Math.PI / 2);          // shape y -> body z (side fins)
+  let jaw = null;
+  if (shark) {
+    mk(loft([[2.35, .02, .02, -.04], [2.1, .2, .16, -.02], [1.6, .4, .34, 0], [.9, .55, .5, 0], [0, .56, .52, 0], [-.8, .44, .42, .02], [-1.5, .26, .27, .04], [-1.75, .2, .21, .05]], 10, top), skinM, 0, 0, 0, g);
+    mk(along(fin([[.45, 0], [-.6, 0], [-.85, 1.15], [-.55, .95]])), finM, 0, .42, -.05, g);            // dorsal fin, swept back
+    for (const sd of [1, -1]) {
+      const pf = mk(flatOut(fin([[0, .35], [0, -.3], [1.25, -.75], [1.05, -.45]])), finM, sd * .42, -.28, .8, g);
+      pf.scale.x = sd; pf.rotation.z = sd * -.45;                                                        // pectoral fins
+      for (let k = 0; k < 4; k++) mk(B3(.03, .34, .05), flat(0x3a4650), sd * (.5 - k * .01), .02, 1.3 - k * .13, g);   // gill slits
+      mk(B3(.05, .1, .12), flat(0x111111), sd * .3, .14, 1.75, g);                                       // eyes
+    }
+    // the mouth: a red roof, a row of teeth along the upper jaw and a hinged lower jaw with its own teeth
+    const tooth = new THREE.ConeGeometry(.055, .22, 4), white = flat(0xffffff), red = flat(0x8a1a22);
+    mk(B3(.5, .06, 1.05), red, 0, -.26, 1.45, g);
+    for (let k = 0; k < 6; k++) for (const sd of [1, -1]) mk(tooth, white, sd * (.22 - k * .025), -.36, 1.0 + k * .19, g).rotation.x = Math.PI;
+    jaw = new THREE.Group(); jaw.position.set(0, -.3, .9); g.add(jaw);
+    mk(loft([[0, .4, .13, -.08], [.6, .33, .11, -.08], [1.25, .1, .05, -.06]], 8, top), skinM, 0, 0, 0, jaw);
+    mk(B3(.46, .04, 1.05), red, 0, .03, .55, jaw);
+    for (let k = 0; k < 6; k++) for (const sd of [1, -1]) mk(tooth, white, sd * (.2 - k * .025), .12, .1 + k * .19, jaw);
+  } else {
+    mk(loft([[2.45, .02, .02, -.02], [2.2, .09, .08, -.03], [1.85, .12, .11, -.02], [1.65, .3, .32, .06], [1.1, .44, .46, .04], [0, .48, .5, 0], [-.8, .38, .38, 0], [-1.3, .24, .25, 0], [-1.5, .2, .21, 0]], 10, top), skinM, 0, 0, 0, g);
+    mk(along(fin([[.35, 0], [-.45, 0], [-.6, .7], [-.4, .6]])), finM, 0, .42, -.15, g);
+    for (const sd of [1, -1]) {
+      const pf = mk(flatOut(fin([[0, .25], [0, -.2], [.8, -.5], [.7, -.3]])), finM, sd * .38, -.25, .9, g);
+      pf.scale.x = sd; pf.rotation.z = sd * -.5;
+      mk(B3(.05, .1, .12), flat(0x111111), sd * .3, .12, 1.7, g);
+    }
+  }
+  // the tail stock and fin, hinged where the body narrows so it can wag (side to side for a shark, up and down for a dolphin)
+  const tail = new THREE.Group(); tail.position.z = shark ? -1.7 : -1.45; g.add(tail);
+  if (shark) {
+    mk(loft([[.1, .21, .22, .05], [-.5, .13, .15, .06], [-.85, .07, .09, .07]], 8, top), skinM, 0, 0, 0, tail);
+    mk(along(fin([[-.6, .05], [-1.15, 1.35], [-1.0, 1.4], [-.8, .35], [-.95, -.75], [-.82, -.78], [-.55, -.05]])), finM, 0, 0, 0, tail);  // tall crescent tail
+    mk(along(fin([[-.15, 0], [-.4, 0], [-.45, .35]])), finM, 0, .16, 0, tail);                         // second dorsal
+  } else {
+    mk(loft([[.1, .21, .22, 0], [-.45, .12, .14, 0], [-.75, .06, .08, 0]], 8, top), skinM, 0, 0, 0, tail);
+    for (const sd of [1, -1]) { const fl = mk(flatOut(fin([[0, -.55], [.95, -1.05], [.85, -.75], [.1, -.6]])), finM, 0, 0, 0, tail); fl.scale.x = sd; }  // flukes
+  }
+  return { tail, jaw };
+}
 // ---- the lake: fish swimming under the see-through water, and ripples where the chicken paddles
 const fishes = [], ripples = [];
 let rippleT = 0, jumpT = 3;
@@ -2137,20 +2216,10 @@ if (!SNOW) {
     const n = shark ? 1 : 2 + Math.floor(rand(0, 2)), w = (shark ? rand(.5, .7) : rand(.6, .8)) * (rand(0, 1) < .5 ? 1 : -1), a = rand(0, 6.3), pod = pods;
     for (let i = 0; i < n; i++) {
       const g = new THREE.Group(); scene.add(g); g.rotation.order = 'YXZ';
-      const skin = flat(shark ? 0x6f7f8c : 0x5d8fb8), belly = flat(0xeef2f4);
-      mk(bodyG, skin, 0, 0, 0, g).scale.set(.5, .48, 2.1);
-      mk(bodyG, belly, 0, -.18, .2, g).scale.set(.38, .3, 1.6);
-      const tail = new THREE.Group(); tail.position.z = -2; g.add(tail);
-      if (shark) { for (const sy of [1, -1]) mk(new THREE.ConeGeometry(.3, 1.3, 4), skin, 0, sy * .55, -.3, tail).rotation.x = sy * -2.4; }
-      else mk(B3(1.6, .1, .6), skin, 0, 0, -.25, tail);                        // a dolphin's flat tail flukes
-      const fin = mk(new THREE.ConeGeometry(shark ? .42 : .25, shark ? 1.5 : .8, 4), skin, 0, shark ? .95 : .55, -.2, g);
-      fin.scale.z = .35; fin.rotation.x = -.35;                                    // dorsal fin
-      for (const sd of [1, -1]) mk(B3(.9, .08, .4), skin, sd * .6, -.2, .5, g).rotation.z = sd * -.4;   // flippers
-      if (!shark) mk(new THREE.ConeGeometry(.16, .7, 5), skin, 0, -.05, 2.3, g).rotation.x = Math.PI / 2;  // beak
-      for (const sd of [1, -1]) mk(B3(.06, .1, .1), flat(0x111111), sd * .34, .12, 1.45, g);
+      const { tail, jaw } = seaBody(g, shark);
       g.scale.setScalar(shark ? rand(1, 1.25) : rand(.85, 1));
       fishes.push({ g, tail, cx, cz, R: R + i * 1.2, a: a - i * .25, w, y: shark ? WATER_Y - .55 : WATER_Y - 1.3 - i * .2, boost: 0, ph: rand(0, 6), jump: -1, up: false,
-        kind: shark ? 'shark' : 'dolphin', pod, peak: WATER_Y + 3, dur: 1.5, wake: 0 });
+        kind: shark ? 'shark' : 'dolphin', pod, peak: WATER_Y + 3, dur: 1.5, wake: 0, jaw });
     }
     if (shark) sharks++; else pods++;
   }
@@ -2185,7 +2254,9 @@ function stepLake(h) {
     const pod = Math.floor(rand(0, 4));
     fishes.filter(f => f.pod === pod && f.kind === 'dolphin' && f.jump === -1).forEach((f, i) => { f.jump = -.25 * i - .01; });
   }
+  stepShark(h);
   for (const f of fishes) {
+    if (f === hunter) continue;
     const x = f.cx + Math.cos(f.a) * f.R, z = f.cz + Math.sin(f.a) * f.R;
     if (floating && f.boost <= 0 && Math.hypot(pos.x - x, pos.z - z) < 3.2) f.boost = 1.4;   // startled: a quick dart
     f.boost -= h;
@@ -2211,6 +2282,70 @@ function stepLake(h) {
     f.g.rotation.x = tilt;
     if (f.kind === 'dolphin') f.tail.rotation.x = Math.sin(f.ph * .6) * .35; else f.tail.rotation.y = Math.sin(f.ph * (f.kind === 'shark' ? .5 : 1)) * .45;
   }
+}
+// Aloha Island sharks: float in deep water and the nearest one comes for you. Take off or reach the shallows and it
+// gives up; if it reaches you, its jaws open wide and it's game over.
+let hunter = null, chomp = null;
+function stepShark(h) {
+  if (!ISLE) return;
+  const deepNow = state === 'play' && onFoot() && !room && !warp && swimK(pos.x, pos.z) > .6;
+  if (!hunter && deepNow) {
+    let best = null, bd = 32;
+    for (const f of fishes) if (f.kind === 'shark') { const d = Math.hypot(f.g.position.x - pos.x, f.g.position.z - pos.z); if (d < bd) { bd = d; best = f; } }
+    if (best) {
+      hunter = best; hunter.giveUp = 0;
+      pop(pos, 'Shark!', 'bull');
+      tone(98, 92, .5, 'sawtooth', .12); tone(104, 98, .5, 'sawtooth', .12, .6);   // dun... dun
+    }
+  }
+  if (!hunter) return;
+  const f = hunter, P = f.g.position;
+  if (chomp) {   // the lunge, the bite, then back under
+    chomp.t += h;
+    const t = chomp.t;
+    if (t < .35) {
+      P.x += (chomp.x - P.x) * Math.min(1, 8 * h); P.z += (chomp.z - P.z) * Math.min(1, 8 * h);
+      P.y += (WATER_Y + .5 - P.y) * Math.min(1, 10 * h);
+      f.g.rotation.x = -.6 * t / .35; f.jaw.rotation.x = 1.15 * Math.min(1, t / .2);
+    } else {
+      if (!chomp.bit) {
+        chomp.bit = true; rig.visible = false;
+        splash(pos, 8); burst(pos, 16, false); boom(.6); shake = Math.max(shake, .6);
+        tone(220, 60, .25, 'square', .16); tone(140, 50, .4, 'sawtooth', .12, .05);
+        pop(pos, 'CHOMP!', 'bull');
+      }
+      f.jaw.rotation.x *= Math.exp(-14 * h);
+      f.g.rotation.x += (0 - f.g.rotation.x) * Math.min(1, 3 * h);
+      P.y += (WATER_Y - .55 - P.y) * Math.min(1, 2 * h);
+      if (t > 1.7 && state === 'chomp') gameOver();
+    }
+    f.tail.rotation.y = Math.sin(clock * 16) * .5;
+    return;
+  }
+  if (!deepNow) {   // you got away: swim back to its loop
+    if ((f.giveUp += h) > 1.2) { releaseShark(); return; }
+  } else f.giveUp = 0;
+  const dx = pos.x - P.x, dz = pos.z - P.z, d = Math.hypot(dx, dz), sp = Math.min(d, 5.8 * h);
+  P.x += dx / d * sp; P.z += dz / d * sp;
+  P.y += (WATER_Y - .55 - P.y) * Math.min(1, 3 * h);
+  f.g.rotation.y = turnTo(f.g.rotation.y, Math.atan2(dx, dz), Math.min(1, 4 * h));
+  f.jaw.rotation.x = .9 * smooth(7, 3, d);
+  f.ph += h * 12; f.tail.rotation.y = Math.sin(f.ph * .5) * .5;
+  if ((f.wake -= h) <= 0) { f.wake = .3; ripple(P.x, P.z, .6); }
+  if (deepNow && d < 2.4) { chomp = { t: 0, x: pos.x, z: pos.z }; state = 'chomp'; updateModeUi(); }
+}
+function releaseShark() {
+  if (!hunter) return;
+  const f = hunter, P = f.g.position;
+  f.cx = P.x - Math.cos(f.a) * f.R; f.cz = P.z - Math.sin(f.a) * f.R;   // carry on round a loop from where it is
+  f.jaw.rotation.x = 0; f.g.rotation.x = 0;
+  hunter = null; chomp = null;
+}
+function gameOver() {
+  state = 'over'; saveBest();
+  $('overInfo').innerHTML = `<span>Score<b>${score.toLocaleString()}</b></span><span>Wave<b>${wave}</b></span>`;
+  $('over').classList.add('on'); $('touch').classList.remove('on');
+  $('again').focus();
 }
 // an egg plopping into the lake: a ring of ripples, and the fish nearby leap out in fright or dart away
 function eggInLake(p) {
@@ -2459,7 +2594,9 @@ function updateModeUi() {
   const walking = mode === 'walk' || mode === 'stow';
   $('bLand').textContent = walking ? 'FLY' : 'LAND';
   for (const id of ['bEgg', 'bUp', 'bDown']) $(id).disabled = mode !== 'fly';
-  $('hint').innerHTML = state !== 'play' ? '' : mode === 'fly' ? '<kbd>L</kbd> land · <kbd>C</kbd> camera' : mode === 'walk' ? '<kbd>L</kbd> take off · <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> walk' : '';
+  $('hint').innerHTML = state !== 'play' ? '' : mode === 'fly'
+    ? '<kbd>↑</kbd><kbd>↓</kbd> fly · <kbd>←</kbd><kbd>→</kbd> turn · <kbd>W</kbd><kbd>S</kbd> climb · <kbd>Space</kbd> egg · <kbd>L</kbd> land · <kbd>C</kbd> camera · <kbd>Esc</kbd> pause'
+    : mode === 'walk' ? '<kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> walk · <kbd>L</kbd> take off · <kbd>C</kbd> camera · <kbd>Esc</kbd> pause' : '';
 }
 const keys = {}, touch = { fwd: 0, turn: 0, lift: 0 };
 for (let i = 0; i < 8; i++) targets.push(makeTarget());
@@ -2785,14 +2922,19 @@ function frame(now) {
   for (const w of wings) w.o.rotation.z = onFoot() ? -w.s * (flapT > 0 ? .5 * Math.abs(Math.sin(clock * 24)) : 0) : -w.s * (.15 + .35 * Math.sin(clock * 14));
   if (e) {
     pose(e, st);
-    if (e.legs) for (const l of e.legs) l.o.rotation.x += (Math.sin(gait + l.ph) * .65 * stride - l.o.rotation.x) * Math.min(1, 14 * dt);
+    // walking: legs swing with the gait; swimming in deep water: tucked back and paddling
+    const sk = onFoot() ? swimK(pos.x, pos.z) : 0;
+    if (e.legs) for (const l of e.legs) {
+      const want = (1 - sk) * Math.sin(gait + l.ph) * .65 * stride + sk * (1 + Math.sin(clock * (5 + 4 * stride) + l.ph) * .45);
+      l.o.rotation.x += (want - l.o.rotation.x) * Math.min(1, 14 * dt);
+    }
     if (e.chick) e.chick.position.y = e.chickY + Math.abs(Math.sin(gait)) * .03 * stride;
   }
   for (const b of buildings) b.roof.visible = !(onFoot() && (insideOf(b, pos.x, pos.z, .3) || (insideOf(b, camPos.x, camPos.z) && camPos.y < b.top)));
   const gy = Math.max(groundH(pos.x, pos.z), WATER_Y), agl = pos.y - gy;
   blob.position.set(pos.x, gy + .08, pos.z);
   blob.scale.setScalar(clamp(3.2 - agl * .03, 1.2, 3.2) * (1 - .55 * st) * (room ? ROOM_SCALE : 1));
-  shadowMat.opacity = clamp(.45 - agl * .005, .15, .45);
+  shadowMat.opacity = clamp(.45 - agl * .005, .15, .45) * (1 - (onFoot() ? swimK(pos.x, pos.z) : 0));
   if (humGain) humGain.gain.value = (state === 'play' ? .02 + Math.hypot(vel.x, vel.z) * .002 : .012) * sp;
   if (hum) hum.frequency.value = 80 + Math.hypot(vel.x, vel.z) * 3 + Math.abs(vel.y) * 2;
 
@@ -2901,6 +3043,7 @@ function resetMode() {
 }
 function toMenu() {
   paused = false;
+  $('over').classList.remove('on'); rig.visible = true; releaseShark();
   if (room) pos.set(FARM.x, FARM_H + 20, FARM.z);
   room = null; warp = null; $('fade').style.opacity = 0;
   resetMode();
@@ -2924,10 +3067,13 @@ $('resume').addEventListener('click', () => setPaused(false));
 $('recBtn').addEventListener('click', () => { setRec(!rec); setPaused(false); });
 setRec(rec);
 $('toMenu').addEventListener('click', toMenu);
+$('again').addEventListener('click', () => start());
+$('overMenu').addEventListener('click', toMenu);
 addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
 
 function start() {
   clearTimeout(waveTimer);
+  $('over').classList.remove('on'); rig.visible = true; releaseShark();
   room = null; warp = null; $('fade').style.opacity = 0;
   paused = false;
   $('pause').classList.remove('on');
