@@ -139,7 +139,8 @@ button:disabled{opacity:.6}
   #menu .card{padding:14px 14px 12px;border-radius:18px;box-shadow:0 6px 0 var(--ink)}
   #tagline{font-size:16px;margin-bottom:10px}
   #pickTitle,#lvlTitle{font-size:12px;margin-bottom:6px}
-  #pick,#lvls{gap:8px;flex-wrap:nowrap}
+  #pick,#lvls{gap:8px}
+  #pick{flex-wrap:nowrap}
   #menu .who{font-size:17px;min-height:42px;padding:4px 12px}
   #whoNote,#lvlNote{font-size:13px;margin-bottom:10px}
   #menu #start{font-size:24px;min-height:50px;padding:6px 34px}
@@ -216,6 +217,7 @@ body.rec #pauseBtn{opacity:.22}
     <div id="lvls" role="radiogroup" aria-labelledby="lvlTitle">
       <button class="who lvl" role="radio" aria-checked="true" data-l="farm">Farm</button>
       <button class="who lvl" role="radio" aria-checked="false" data-l="snow">Snowy Peaks</button>
+      <button class="who lvl" role="radio" aria-checked="false" data-l="isle">Aloha Island</button>
     </div>
     <p id="lvlNote"></p>
     <button id="start" disabled>Loading…</button>
@@ -286,17 +288,16 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 // ------------------------------------------------------------ levels
 // Both levels are open to everyone. Each level builds its own world
 // when the page loads, so picking a level on the menu reloads the page.
-const LEVELS = { farm: 'Farm', snow: 'Snowy Peaks' };
+const LEVELS = { farm: 'Farm', snow: 'Snowy Peaks', isle: 'Aloha Island' };
 const store = {
   get(k) { try { return localStorage.getItem('cluckdrop-' + k); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem('cluckdrop-' + k, v); } catch (e) {} },
 };
 const REC0 = new URLSearchParams(location.search).has('rec');   // read before ?level is stripped below
-// ?level=snow or ?level=farm picks a level from a link
+// ?level=farm, ?level=snow or ?level=isle picks a level from a link
 {
   const q = new URLSearchParams(location.search).get('level');
-  if (q === 'snow') store.set('level', 'snow');
-  if (q === 'farm') store.set('level', 'farm');
+  if (LEVELS[q]) store.set('level', q);
   if (q) history.replaceState(null, '', location.pathname);  // so a later reload from the menu isn't overridden
 }
 // clean screen for recording video: ?rec starts with it on; H or the pause menu toggles it
@@ -305,8 +306,8 @@ function setRec(on) {
   rec = on; document.body.classList.toggle('rec', on);
   $('recBtn').textContent = 'Clean screen: ' + (on ? 'on' : 'off');
 }
-const LEVEL = store.get('level') === 'snow' ? 'snow' : 'farm';
-const SNOW = LEVEL === 'snow';
+const LEVEL = LEVELS[store.get('level')] ? store.get('level') : 'farm';
+const SNOW = LEVEL === 'snow', ISLE = LEVEL === 'isle';
 const bestWave = l => +store.get('best-' + l) || 0;
 
 // ------------------------------------------------------------ renderer
@@ -315,7 +316,7 @@ renderer.domElement.id = 'gl';
 renderer.localClippingEnabled = true;
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
-const HORIZON = new THREE.Color(SNOW ? 0xe2eefa : 0xc4ecff);
+const HORIZON = new THREE.Color(SNOW ? 0xe2eefa : ISLE ? 0xbdf0ff : 0xc4ecff);
 scene.background = HORIZON;
 scene.fog = new THREE.Fog(HORIZON, 120, 420);
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 1000);
@@ -347,7 +348,7 @@ function mk(geo, mat, x = 0, y = 0, z = 0, parent = scene) {
 
 // ------------------------------------------------------------ sky
 {
-  const g = new THREE.SphereGeometry(700, 16, 12), p = g.attributes.position, top = new THREE.Color(SNOW ? 0x3f86e0 : 0x2a7cff), cols = [];
+  const g = new THREE.SphereGeometry(700, 16, 12), p = g.attributes.position, top = new THREE.Color(SNOW ? 0x3f86e0 : ISLE ? 0x1e8cff : 0x2a7cff), cols = [];
   for (let i = 0; i < p.count; i++) { const c = HORIZON.clone().lerp(top, clamp(p.getY(i) / 700 * 1.7, 0, 1)); cols.push(c.r, c.g, c.b); }
   g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   var sky = mk(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, transparent: SNOW }));
@@ -361,12 +362,13 @@ const PEAKS = SNOW ? [
   { x: -20, z: 140, r: 44, h: 32 }, { x: 150, z: 40, r: 36, h: 28 }, { x: 10, z: -150, r: 34, h: 24 },
   { x: 166, z: -112, r: 50, h: 48 },   // right behind the yard: the ice cave is dug into its cliff
 ] : [];
-const MESAS = SNOW ? [] : [
+const MESAS = SNOW || ISLE ? [] : [
   { x: 70, z: 60, r: 34, h: 16 }, { x: -85, z: -55, r: 30, h: 20 },
   { x: 40, z: -95, r: 24, h: 12 }, { x: -30, z: 105, r: 26, h: 14 },
 ];
 const LAKE = { x: -70, z: 45, r: 38 };
-const PATHS = SNOW ? [] : [{ x: 60, z: -30, r: 36, dir: 1 }, { x: -20, z: -140, r: 35, dir: -1 }];  // tractor loops (farm only)
+const PATHS = SNOW ? [] : ISLE ? [{ x: 0, z: 0, r: 234, dir: 1, sea: true }, { x: 0, z: 0, r: 248, dir: -1, sea: true }]  // outrigger canoes paddle round the island
+  : [{ x: 60, z: -30, r: 36, dir: 1 }, { x: -20, z: -140, r: 35, dir: -1 }];  // tractor loops (farm only)
 const ROAD = SNOW ? { x: 90, z: -112, r: 30, dir: -1 } : { x: 108, z: -115, r: 36, dir: -1 };  // loop round home: a dirt road for the pickup, a snow trail for the snowmobile
 const onPath = (x, z, pad) => PATHS.concat(ROAD).some(p => Math.abs(Math.hypot(x - p.x, z - p.z) - p.r) < pad);
 const FARM = { x: 100, z: -112, r: 30 };
@@ -378,8 +380,18 @@ function nearGondola(x, z, pad) {
   const t = clamp(((x - GONDOLA.x0) * dx + (z - GONDOLA.z0) * dz) / L2, 0, 1);
   return Math.hypot(x - GONDOLA.x0 - dx * t, z - GONDOLA.z0 - dz * t) < pad;
 }  // the chicken's home: coop, barn and landing pad
+const WATER_Y = -3;
+// Aloha Island: a wavy coastline (it bulges out behind home, for a beach) and a volcano with a crater
+const COAST = a => 160 + 14 * Math.sin(3 * a + 1) + 9 * Math.cos(5 * a - .4) + 58 * Math.pow(Math.max(0, Math.cos(a + .84)), 3);
+const VOLCANO = ISLE ? { x: -55, z: 55, r: 62, h: 44 } : null;
 function baseHeight(x, z) {
   let h = 4 * Math.sin(x * 0.021) * Math.cos(z * 0.018) + 2.5 * Math.sin((x + z) * 0.037) + 1.5 * Math.cos(x * 0.06 - z * 0.04);
+  if (ISLE) {
+    const r = Math.hypot(x, z), R = COAST(Math.atan2(z, x)), V = VOLCANO, dv = Math.hypot(x - V.x, z - V.z);
+    const land = h * .8 + 5 + V.h * smooth(V.r, V.r * .12, dv) - 13 * smooth(V.r * .17, V.r * .07, dv);
+    const sea = WATER_Y - 1.2 - 22 * smooth(R, R + 70, r), k = smooth(R + 4, R - 14, r);
+    return land * k + sea * (1 - k);
+  }
   for (const m of MESAS) { const d = Math.hypot(x - m.x, z - m.z); h += m.h * smooth(m.r + 5, m.r, d); }
   for (const m of PEAKS) { const d = Math.hypot(x - m.x, z - m.z); h += m.h * smooth(m.r, m.r * .22, d); }
   const dl = Math.hypot(x - LAKE.x, z - LAKE.z);
@@ -394,7 +406,6 @@ function height(x, z) {
   const f = h + (FARM_H - h) * smooth(FARM.r + 16, FARM.r, Math.hypot(x - FARM.x, z - FARM.z));
   return SNOW ? Math.max(f, WATER_Y) : f;  // the lake is frozen solid
 }
-const WATER_Y = -3;
 // Snowy Peaks ice cave: the passage just behind the doorway in the cliff, where the terrain is clipped away so the arch
 // looks into the dark. The cave itself is an interior room (see doors).
 const CAVE = SNOW ? { x0: FARM.x + 30, x1: FARM.x + 35, z0: FARM.z - 4.5, z1: FARM.z + 4.5, top: FARM_H + 8 } : null;
@@ -406,7 +417,7 @@ const groundH = (x, z) => room ? room.y : Math.max(height(x, z), WATER_Y);
 const floatDepth = (x, z) => room || SNOW ? 0 : smooth(WATER_Y + .1, WATER_Y - .9, height(x, z));
 const standY = (x, z) => { const k = floatDepth(x, z); return groundH(x, z) + foot() * (1 - .5 * k) + k * .06 * Math.sin(clock * 2.3); };
 let waterTex = null;
-const isWater = (x, z) => !SNOW && height(x, z) < WATER_Y + .3 && Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 16;
+const isWater = (x, z) => !SNOW && height(x, z) < WATER_Y + .3 && (ISLE || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 16);
 
 function grassTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
@@ -420,22 +431,27 @@ function grassTexture() {
   return t;
 }
 {
-  const SIZE = 700, SEG = 140;
+  const SIZE = ISLE ? 1000 : 700, SEG = ISLE ? 180 : 140;
   const g = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
   g.rotateX(-Math.PI / 2);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) p.setY(i, height(p.getX(i), p.getZ(i)));
   g.computeVertexNormals();
   const n = g.attributes.normal, cols = [], uv = g.attributes.uv;
-  const grassA = new THREE.Color(SNOW ? 0xc9d8ea : 0x4aa82c), grassB = new THREE.Color(SNOW ? 0xf7faff : 0x7cc83a), dirt = new THREE.Color(SNOW ? 0x8c8f9a : 0xa8693a), sand = new THREE.Color(SNOW ? 0xdfe9f4 : 0xf0d98a), yard = new THREE.Color(SNOW ? 0xdfe6ef : 0xb08a52), lakeBed = new THREE.Color(0x2e6f6a);
+  const grassA = new THREE.Color(SNOW ? 0xc9d8ea : ISLE ? 0x2a9a3a : 0x4aa82c), grassB = new THREE.Color(SNOW ? 0xf7faff : ISLE ? 0x6fd04a : 0x7cc83a), dirt = new THREE.Color(SNOW ? 0x8c8f9a : ISLE ? 0x9a4a2c : 0xa8693a), sand = new THREE.Color(SNOW ? 0xdfe9f4 : ISLE ? 0xf6e7b4 : 0xf0d98a), yard = new THREE.Color(SNOW ? 0xdfe6ef : 0xb08a52), lakeBed = new THREE.Color(0x2e6f6a), rock = new THREE.Color(0x4a3a36), teal = new THREE.Color(0x2cc6bd), deep = new THREE.Color(0x1a58a8);
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i), slope = 1 - n.getY(i);
     const c = grassA.clone().lerp(grassB, clamp((y + 2) / 14, 0, 1));
-    const nearLake = Math.hypot(p.getX(i) - LAKE.x, p.getZ(i) - LAKE.z) < LAKE.r + 20;
+    const nearLake = ISLE || Math.hypot(p.getX(i) - LAKE.x, p.getZ(i) - LAKE.z) < LAKE.r + 20;
     if (nearLake && y < WATER_Y + 1.6) c.lerp(sand, smooth(WATER_Y + 1.6, WATER_Y + 0.4, y));
-    if (nearLake && !SNOW && y < WATER_Y - .3) c.lerp(lakeBed, .85 * smooth(WATER_Y - .3, WATER_Y - 4.5, y));
+    if (nearLake && !SNOW && !ISLE && y < WATER_Y - .3) c.lerp(lakeBed, .85 * smooth(WATER_Y - .3, WATER_Y - 4.5, y));
     c.lerp(dirt, smooth(0.16, 0.3, slope));
     c.lerp(yard, .75 * smooth(20, 12, Math.hypot(p.getX(i) - FARM.x, p.getZ(i) - FARM.z)));
+    if (ISLE) {
+      // black volcanic rock up the volcano; under the sea, pale sand shading to turquoise, then deep blue
+      c.lerp(rock, .9 * smooth(18, 34, y) * smooth(VOLCANO.r * .8, VOLCANO.r * .4, Math.hypot(p.getX(i) - VOLCANO.x, p.getZ(i) - VOLCANO.z)));
+      if (y < WATER_Y - .2) c.copy(sand).lerp(teal, smooth(WATER_Y - .2, WATER_Y - 9, y)).lerp(deep, smooth(WATER_Y - 9, WATER_Y - 22, y));
+    }
     cols.push(c.r, c.g, c.b);
     uv.setXY(i, p.getX(i) / 8, p.getZ(i) / 8);
   }
@@ -445,14 +461,14 @@ function grassTexture() {
     new THREE.Plane(V(0, 0, 1), -CAVE.z1), new THREE.Plane(V(0, 1, 0), -CAVE.top)] } : {};
   mk(g, lam(0xffffff, { vertexColors: true, map: grassTexture(), ...clip }));
   // lake
-  const w = mk(new THREE.CircleGeometry(LAKE.r + 16, 20), SNOW ? new THREE.MeshPhongMaterial({ color: 0xa9dcf2, shininess: 80, specular: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2 })
-    : new THREE.MeshLambertMaterial({ color: 0x5cc0f6, map: (waterTex = (() => {
+  const w = mk(new THREE.CircleGeometry(ISLE ? 600 : LAKE.r + 16, ISLE ? 48 : 20), SNOW ? new THREE.MeshPhongMaterial({ color: 0xa9dcf2, shininess: 80, specular: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2 })
+    : new THREE.MeshLambertMaterial({ color: ISLE ? 0x58d8e8 : 0x5cc0f6, map: (waterTex = (() => {
         const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
         x.fillStyle = '#cfe6fb'; x.fillRect(0, 0, 64, 64);
         x.strokeStyle = 'rgba(255,255,255,.75)'; x.lineWidth = 1.5;
         for (let k = 0; k < 5; k++) { x.beginPath(); for (let i = 0; i <= 64; i += 4) x.lineTo(i, k * 13 + 5 + Math.sin(i / 64 * Math.PI * 4 + k) * 3); x.stroke(); }
-        const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(9, 9); t.magFilter = THREE.NearestFilter; return t;
-      })()), transparent: true, opacity: .42, depthWrite: false }), LAKE.x, WATER_Y + (SNOW ? .06 : 0), LAKE.z);
+        const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(ISLE ? 100 : 9, ISLE ? 100 : 9); t.magFilter = THREE.NearestFilter; return t;
+      })()), transparent: true, opacity: ISLE ? .4 : .42, depthWrite: false }), ISLE ? 0 : LAKE.x, WATER_Y + (SNOW ? .06 : 0), ISLE ? 0 : LAKE.z);
   w.renderOrder = 2;
   w.rotation.x = -Math.PI / 2;
   // farm road: a dirt strip draped just above the ground
@@ -479,10 +495,41 @@ const steep = (x, z) => Math.abs(height(x + 2, z) - height(x - 2, z)) + Math.abs
 const trunkG = new THREE.CylinderGeometry(0.35, 0.5, 3, 6), ballG = new THREE.IcosahedronGeometry(2.6, 0), pineG = new THREE.ConeGeometry(2.4, 6.5, 6);
 const trunkM = flat(0x8a5a2b), leafMs = SNOW ? [flat(0x1f6b45), flat(0x2a7d50), flat(0x195c3c)] : [flat(0x2fa83a), flat(0x45bf3a), flat(0x239447)];
 const snowCapG = new THREE.ConeGeometry(1.25, 2.4, 6), snowM = flat(0xffffff);
+// one mesh per palm: trunk, fronds and coconuts merged into a single coloured geometry, in four leans
+function mergeParts(parts) {
+  const pos = [], nor = [], col = [];
+  for (const [g, color, m] of parts) {
+    const q = g.toNonIndexed(); q.applyMatrix4(m); q.computeVertexNormals();
+    const c = new THREE.Color(color), P = q.attributes.position, N = q.attributes.normal;
+    for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); col.push(c.r, c.g, c.b); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+const M4 = (x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), V(s, s, s));
+const palmGeos = ISLE ? [0, .8, 1.6, 2.4].map(lean => {
+  const parts = [], seg = new THREE.CylinderGeometry(.28, .36, 1.3, 6);
+  let x = 0, y = .6;
+  for (let k = 0; k < 6; k++) { const t = k / 5; parts.push([seg, k % 2 ? 0x9a7a52 : 0x86643e, M4(x, y, 0, 0, 0, -lean * .12 * t)]); x += lean * .12 * t * 1.2; y += 1.22; }
+  const frond = new THREE.BoxGeometry(.85, .07, 3.6); frond.translate(0, 0, 1.8);
+  for (let k = 0; k < 8; k++) parts.push([frond, [0x2f9a3a, 0x3fb548, 0x268a30][k % 3], M4(x, y, 0, .35 + (k % 2) * .25, k * Math.PI / 4)]);
+  const nut = new THREE.IcosahedronGeometry(.26, 0);
+  for (let k = 0; k < 3; k++) parts.push([nut, 0x5a3a1e, M4(x + Math.cos(k * 2.1) * .35, y - .35, Math.sin(k * 2.1) * .35)]);
+  return mergeParts(parts);
+}) : [];
+const palmM = flat(0xffffff, { vertexColors: true });
 for (let i = 0, n = 0; i < 900 && n < 170; i++) {
   const x = rand(-220, 220), z = rand(-220, 220), y = height(x, z);
   if (Math.hypot(x, z) < 22 || Math.hypot(x - FARM.x, z - FARM.z) < FARM.r + 8 || y < WATER_Y + 1.5 || steep(x, z) || onPath(x, z, 7) || nearGondola(x, z, 6)) continue;
   n++;
+  if (ISLE && Math.random() < .8) {  // palm trees
+    const palm = mk(palmGeos[n % 4], palmM, x, y - .3, z); palm.rotation.y = rand(0, 6.3); palm.scale.setScalar(rand(.9, 1.3));
+    blockers.push({ x, z, r: 4 }); posts.push({ x, z, r: .6 });
+    continue;
+  }
   mk(trunkG, trunkM, x, y + 1.4, z);
   const big = rand(.8, 1.4);
   const top = Math.random() < .6 && !SNOW ? mk(ballG, leafMs[n % 3], x, y + 4.6 * big, z) : mk(pineG, leafMs[n % 3], x, y + 5 * big, z);
@@ -491,9 +538,17 @@ for (let i = 0, n = 0; i < 900 && n < 170; i++) {
   blockers.push({ x, z, r: 4 });
   posts.push({ x, z, r: .8 });
 }
+// Aloha Island: a fringe of palms along the beaches
+for (let i = 0, n = 0; ISLE && i < 600 && n < 70; i++) {
+  const a = rand(0, 6.3), r = COAST(a) - rand(10, 24), x = Math.cos(a) * r, z = Math.sin(a) * r, y = height(x, z);
+  if (y < WATER_Y + .8 || Math.hypot(x - FARM.x, z - FARM.z) < FARM.r + 8 || onPath(x, z, 6) || posts.some(c => Math.hypot(x - c.x, z - c.z) < 5)) continue;
+  n++;
+  const palm = mk(palmGeos[n % 4], palmM, x, y - .3, z); palm.rotation.y = Math.atan2(x, z) + rand(-.6, .6); palm.scale.setScalar(rand(.9, 1.35));
+  blockers.push({ x, z, r: 4 }); posts.push({ x, z, r: .6 });
+}
 // windmill with turning sails
 const sails = new THREE.Group();
-if (!SNOW) {
+if (!SNOW && !ISLE) {
   const x = 22, z = 30, y = height(x, z);
   mk(new THREE.CylinderGeometry(1.6, 3, 14, 6), flat(0xf3ead6), x, y + 7, z);
   mk(new THREE.ConeGeometry(2.4, 3.4, 6), flat(0xd8382b), x, y + 15.6, z);
@@ -506,12 +561,36 @@ if (!SNOW) {
 // cottage
 {
   const x = -18, z = -34, y = height(x, z);
-  mk(new THREE.BoxGeometry(9, 6, 8), flat(SNOW ? 0x8a5a36 : 0xf6e7c8), x, y + 3, z);  // a log ski lodge in the snow
-  const roof = mk(new THREE.CylinderGeometry(6.4, 6.4, 9.6, 3), flat(SNOW ? 0xf7faff : 0xd8382b), x, y + 9.2, z);
+  mk(new THREE.BoxGeometry(9, 6, 8), flat(SNOW ? 0x8a5a36 : ISLE ? 0xe2c48e : 0xf6e7c8), x, y + 3, z);  // a log ski lodge in the snow, a beach hut on the island
+  const roof = mk(new THREE.CylinderGeometry(6.4, 6.4, 9.6, 3), flat(SNOW ? 0xf7faff : ISLE ? 0xc99a3e : 0xd8382b), x, y + 9.2, z);
   roof.rotation.x = -Math.PI / 2;  // three-sided cylinder on its side: a gable roof
   mk(new THREE.BoxGeometry(2, 3.4, .3), flat(0x7a4a24), x, y + 1.7, z - 4.1);
   blockers.push({ x, z, r: 10 });
   walls.push({ x0: x - 4.5, x1: x + 4.5, z0: z - 4, z1: z + 4 });
+}
+// Aloha Island volcano: glowing lava in the crater and puffs of smoke drifting up
+const puffs = [];
+if (ISLE) {
+  const V = VOLCANO, cy = height(V.x, V.z);
+  mk(new THREE.CircleGeometry(V.r * .1, 14), new THREE.MeshBasicMaterial({ color: 0xff5a14 }), V.x, cy + .6, V.z).rotation.x = -Math.PI / 2;
+  mk(new THREE.RingGeometry(V.r * .1, V.r * .14, 14), new THREE.MeshBasicMaterial({ color: 0xffb02a, transparent: true, opacity: .8 }), V.x, cy + .7, V.z).rotation.x = -Math.PI / 2;
+  const pg = new THREE.IcosahedronGeometry(1, 0);
+  for (let i = 0; i < 12; i++) {
+    const m = mk(pg, flat(0x9a9590, { transparent: true, opacity: .55, depthWrite: false }), V.x, cy, V.z);
+    puffs.push({ m, t: i / 12 * 9 });
+  }
+  blockers.push({ x: V.x, z: V.z, r: V.r * .22 });
+}
+function stepPuffs(h) {
+  if (!puffs.length) return;
+  const V = VOLCANO, cy = height(V.x, V.z);
+  for (const p of puffs) {
+    p.t = (p.t + h) % 9;
+    const k = p.t / 9;
+    p.m.position.set(V.x + wind.x * k * 4 + Math.sin(p.t + p.m.id) * 1.5, cy + 2 + k * 34, V.z + wind.z * k * 4);
+    p.m.scale.setScalar(1.5 + k * 7);
+    p.m.material.opacity = .55 * smooth(0, .08, k) * (1 - k);
+  }
 }
 // ------------------------------------------------------------ farm: coop (home), barn and landing pad
 const buildings = [];  // walk-in buildings: footprint, roof, name
@@ -1270,7 +1349,8 @@ function levelUi() {
     b.textContent = LEVELS[l];
   });
   const best = bestWave(LEVEL);
-  $('lvlNote').textContent = best ? `${LEVELS[LEVEL]} best: wave ${best}` : SNOW ? 'An igloo home, a gondola, a snowmobile, squalls and gusty mountain wind.' : 'Your home turf.';
+  $('lvlNote').textContent = best ? `${LEVELS[LEVEL]} best: wave ${best}` : SNOW ? 'An igloo home, a gondola, a snowmobile, squalls and gusty mountain wind.'
+    : ISLE ? 'A volcano, palm trees, outrigger canoes and a clear blue sea full of fish, sharks and dolphins.' : 'Your home turf.';
 }
 document.querySelectorAll('.lvl').forEach(b => b.addEventListener('click', () => {
   if (b.dataset.l === LEVEL) return;
@@ -1278,8 +1358,10 @@ document.querySelectorAll('.lvl').forEach(b => b.addEventListener('click', () =>
   location.reload();
 }));
 levelUi();
-if (SNOW) $('tips').innerHTML = ['🎯|Hit dead centre in a row to build a combo', '🚡|The gondola and snowmobile score triple',
+if (SNOW || ISLE) $('tips').innerHTML = (SNOW ? ['🎯|Hit dead centre in a row to build a combo', '🚡|The gondola and snowmobile score triple',
   '🧊|Ice blocks take two eggs', '💨|Mountain gusts and snow squalls push your eggs', '🐧|Land anywhere and explore']
+  : ['🎯|Hit dead centre in a row to build a combo', '🛶|Canoes score double, and the pickup triple', '📦|Crates take two eggs',
+  '🐬|Egg the sea and watch the dolphins leap', '🌴|Land on the beach and go for a swim'])
   .map(t => { const [i, x] = t.split('|'); return `<li><span aria-hidden="true">${i}</span>${x}</li>`; }).join('');
 // fold the quadcopter into a backpack: s = 0 flying, 1 stowed
 function pose(e, s) {
@@ -1367,7 +1449,32 @@ function placeTarget(t) {
 
 // ------------------------------------------------------------ tractors towing bonus targets
 const TR_R = 3.2, TR_SPEED = 7;
+// Aloha Island: an outrigger canoe with two paddlers and a bullseye on the deck between hull and float
+function makeCanoe(p) {
+  const tl = new THREE.Group(); tl.rotation.order = 'YXZ';
+  const wood = flat(0x7a3b1e), pale = flat(0xd8b07a), rope = flat(0x5a4632);
+  const hull = mk(B3c(1.2, .8, 7.6), wood, -1.7, 0, 0, tl);
+  for (const s of [1, -1]) { const c = mk(new THREE.ConeGeometry(.6, 1.8, 4), wood, -1.7, .05, s * 4.6, tl); c.rotation.x = s * Math.PI / 2; c.rotation.y = Math.PI / 4; }
+  mk(B3c(.4, .35, 5), pale, 2.4, -.1, 0, tl);                          // the float
+  for (const z of [1.6, -1.6]) mk(B3c(4.6, .14, .16), rope, .35, .5, z, tl);  // booms
+  mk(B3c(3.6, .14, 2.6), pale, .35, .62, 0, tl);                        // deck
+  const paddlers = [];
+  [[0xff6f61, 2.7], [0x2ec4b6, -2.7]].forEach(([c, z]) => {
+    const g = new THREE.Group(); g.position.set(-1.7, .4, z); tl.add(g);
+    mk(B3c(.8, .9, .55), flat(c), 0, .6, 0, g);
+    mk(B3c(.55, .55, .55), flat(0xc68642), 0, 1.35, 0, g);
+    const arm = new THREE.Group(); arm.position.y = .9; g.add(arm);
+    mk(B3c(.1, .1, 2.2), flat(0x8a5a32), .55, -.2, 0, arm).rotation.x = .3;  // paddle
+    paddlers.push(arm);
+  });
+  const disc = new THREE.Group(); disc.position.y = .72; tl.add(disc);
+  RINGS.forEach((r, i) => { const c = mk(new THREE.CircleGeometry(r[0] * 1.9 / 4.5, 18), ringMs[i], 0, i * .02, 0, disc); c.rotation.x = -Math.PI / 2; });
+  scene.add(tl);
+  return { p, a: rand(0, 6.3), tr: null, tl, wheels: [], disc, paddlers, active: true, cool: 0, top: 0, speed: 9, R: 1.9, mult: 2, trail: 0, discY: .75, name: 'Canoe' };
+}
+const B3c = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const tractors = PATHS.map(p => {
+  if (p.sea) return makeCanoe(p);
   const tr = new THREE.Group(), tl = new THREE.Group();
   tr.rotation.order = tl.rotation.order = 'YXZ';
   const red = flat(0xe8412c), blk = flat(0x26262a), yel = flat(0xffc21a), grey = flat(0x5a5f6a), wood = flat(0x9a6a3a);
@@ -1486,8 +1593,13 @@ if (SNOW) {
 function placeOnPath(g, p, a) {
   const x = p.x + Math.cos(a) * p.r, z = p.z + Math.sin(a) * p.r;
   const dx = -Math.sin(a) * p.dir, dz = Math.cos(a) * p.dir;
-  g.position.set(x, height(x, z), z);
   g.rotation.y = Math.atan2(dx, dz);
+  if (p.sea) {  // bobbing on the swell
+    g.position.set(x, WATER_Y + .15 + .15 * Math.sin(clock * 1.6 + a * 9), z);
+    g.rotation.x = .04 * Math.sin(clock * 1.3 + a * 7); g.rotation.z = .05 * Math.sin(clock * 1.1);
+    return;
+  }
+  g.position.set(x, height(x, z), z);
   g.rotation.x = -Math.atan2(height(x + dx * 2, z + dz * 2) - height(x - dx * 2, z - dz * 2), 4);
 }
 function stepTractors(h) {
@@ -1498,6 +1610,7 @@ function stepTractors(h) {
     placeOnPath(t.tl, t.p, t.a - t.p.dir * t.trail / t.p.r);
     t.top = t.tl.position.y + t.discY;
     for (const w of t.wheels) w.g.rotation.x += t.speed / w.r * h;
+    if (t.paddlers) t.paddlers.forEach((a, i) => { a.rotation.x = Math.sin(clock * 4 + i * Math.PI) * .6; });
     if (!t.active && (t.cool -= h) <= 0) { t.active = true; t.disc.visible = true; t.disc.scale.set(1, 1, 1); }
   }
 }
@@ -1527,6 +1640,25 @@ const scarecrows = [];
     if (blockers.some(b => Math.hypot(b.x - x, b.z - z) < b.r + 2) || scarecrows.some(s => Math.hypot(s.x - x, s.z - z) < 45)) continue;
     const i = scarecrows.length, base = height(x, z);
     const g = new THREE.Group(), spin = new THREE.Group(); g.add(spin); g.position.set(x, base, z); scene.add(g);
+    if (ISLE) {  // a carved tiki: a tall wooden post with a big face, and a crown of leaves that pops off
+      const wd = flat(0x8a5a32), dk = flat(0x4a2e1a), wht = flat(0xfff6e0);
+      mk(B3(1.5, 4.4, 1.3), wd, 0, 2.2, 0, spin);
+      mk(B3(1.7, .35, 1.45), dk, 0, 3.55, 0, spin);                                 // brow
+      for (const sx of [1, -1]) { mk(B3(.45, .4, .1), wht, sx * .38, 3.1, .66, spin); mk(B3(.18, .2, .1), dk, sx * .38, 3.08, .72, spin); }
+      mk(B3(.35, .7, .3), dk, 0, 2.6, .75, spin);                                   // nose
+      mk(B3(1.1, .35, .1), flat(0xb8402a), 0, 1.9, .66, spin);                      // grin
+      for (let k = 0; k < 4; k++) mk(B3(.16, .2, .1), wht, -.36 + k * .24, 1.96, .72, spin);
+      mk(B3(1.7, .3, 1.45), dk, 0, .9, 0, spin);                                    // carved band
+      const hat = new THREE.Group(); hat.position.set(0, 4.45, 0); spin.add(hat);
+      for (let k = 0; k < 7; k++) {
+        const leaf = mk(new THREE.ConeGeometry(.22, 1.6, 4), flat([0x2f9a3a, 0xe8412c, 0xffc21a][k % 3]), 0, .7, 0, hat);
+        leaf.position.set(Math.sin((k - 3) * .38) * .6, .65, -.1); leaf.rotation.z = -(k - 3) * .38;
+      }
+      scarecrows.push({ g, spin, hat, x, z, base, rotV: 0, cool: 0 });
+      blockers.push({ x, z, r: 6 });
+      posts.push({ x, z, r: 1 });
+      continue;
+    }
     if (SNOW) {  // a snowman: three snowballs, coal eyes, carrot nose, stick arms and a top hat
       const sm = flat(0xfbfdff), coal = cBlack, carrot = flat(0xff8a1a), stick = flat(0x6a4426);
       mk(new THREE.IcosahedronGeometry(1.35, 1), sm, 0, 1.15, 0, spin);
@@ -1655,7 +1787,7 @@ if (SNOW) {
     foxes.push(f);
   }
 }
-for (let tries = 0; tries < 2000 && !SNOW && foxes.length < 3; tries++) {
+for (let tries = 0; tries < 2000 && !SNOW && !ISLE && foxes.length < 3; tries++) {
   const x = rand(-180, 180), z = rand(-180, 180);
   if (Math.hypot(x, z) < 60 || Math.hypot(x - FARM.x, z - FARM.z) < FARM.r + 20 || !freeSpot(x, z, 2) || foxes.some(f => Math.hypot(f.zone.x - x, f.zone.z - z) < 70)) continue;
   const f = makeFox();
@@ -1724,6 +1856,7 @@ const people = [];
   for (const o of LOOKS) {
     const g = new THREE.Group(), body = new THREE.Group(); g.add(body); body.scale.setScalar(o.sc); scene.add(g);
     if (SNOW) { o.hat = 'beanie'; o.shirt = [0x2e86c1, 0xff5ab0, 0x3aa35a][people.length % 3]; o.legs = 0x2a2e3a; }
+    if (ISLE && o.hat !== 'straw') { o.shirt = [0xff6f61, 0x2ec4b6, 0xb565ff][people.length % 3]; o.legs = 0xd8c08a; }
     const skin = flat(o.skin), shirt = flat(o.shirt), legsM = flat(o.legs), shoe = flat(0x3a2418);
     const legs = [limb(body, .3, 1.6, 0, .42, 1.6, .45, legsM, shoe), limb(body, -.3, 1.6, 0, .42, 1.6, .45, legsM, shoe)];
     if (o.hat === 'beanie') for (const l of legs) mk(B3(.3, .08, 2.8), flat(0xffc21a), 0, -1.62, .35, l);  // skis
@@ -1912,8 +2045,11 @@ if (!SNOW) {
   const bodyG = new THREE.IcosahedronGeometry(1, 0), tailG = new THREE.ConeGeometry(.55, .9, 4), finG = new THREE.BoxGeometry(.08, .5, .6);
   tailG.rotateX(-Math.PI / 2);
   const LOOKS = [[0xff8a2a, 0xffd9b0], [0xffd23a, 0xff9a1a], [0x4ab0ff, 0xffffff], [0xe84a6a, 0xffe0e6], [0x7a9a5a, 0xd8e0a0]];
-  for (let tries = 0; tries < 400 && fishes.length < 22; tries++) {
-    const a0 = rand(0, 6.3), r0 = rand(0, LAKE.r - 4), cx = LAKE.x + Math.cos(a0) * r0, cz = LAKE.z + Math.sin(a0) * r0, R = rand(2.5, 7);
+  // where a school can swim: in the farm's lake, or in the clear water all round the island
+  const spot = () => { if (!ISLE) { const a0 = rand(0, 6.3), r0 = rand(0, LAKE.r - 4); return [LAKE.x + Math.cos(a0) * r0, LAKE.z + Math.sin(a0) * r0]; }
+    const a0 = rand(0, 6.3), r0 = COAST(a0) + rand(6, 60); return [Math.cos(a0) * r0, Math.sin(a0) * r0]; };
+  for (let tries = 0; tries < (ISLE ? 1200 : 400) && fishes.length < (ISLE ? 46 : 22); tries++) {
+    const [cx, cz] = spot(), R = rand(2.5, 7);
     let ok = true, bed = -1e9;
     for (let k = 0; k < 8 && ok; k++) { const x = cx + Math.cos(k * .8) * R, z = cz + Math.sin(k * .8) * R; ok = deep(x, z, 1.6); bed = Math.max(bed, height(x, z)); }
     if (!ok) continue;
@@ -1928,10 +2064,37 @@ if (!SNOW) {
       mk(finG, flat(c2), 0, .55, -.1, g).rotation.x = -.5;            // dorsal fin
       for (const sd of [1, -1]) mk(B3(.06, .12, .12), flat(0x111111), sd * .33, .15, .68, g);   // eyes
       g.scale.setScalar(sz * (1 - i * .12)); g.rotation.order = 'YXZ';   // yaw, then pitch the nose up or down for jumps
-      fishes.push({ g, tail, cx, cz, R: R + i * .5, a: a - i * .35, w, y: y - i * .2, boost: 0, ph: rand(0, 6), jump: -1, up: false });
+      fishes.push({ g, tail, cx, cz, R: R + i * .5, a: a - i * .35, w, y: y - i * .2, boost: 0, ph: rand(0, 6), jump: -1, up: false, kind: 'fish' });
     }
   }
+  // Aloha Island: sharks cruise just under the surface with their fins out, and pods of dolphins leap
+  for (let tries = 0, sharks = 0, pods = 0; ISLE && tries < 800 && (sharks < 4 || pods < 4); tries++) {
+    const shark = sharks < 4, [cx, cz] = spot(), R = shark ? rand(10, 18) : rand(8, 14);
+    let ok = true;
+    for (let k = 0; k < 10 && ok; k++) ok = deep(cx + Math.cos(k * .63) * R, cz + Math.sin(k * .63) * R, shark ? 3.5 : 4.5);
+    if (!ok || fishes.some(f => f.kind !== 'fish' && Math.hypot(f.cx - cx, f.cz - cz) < 40)) continue;
+    const n = shark ? 1 : 2 + Math.floor(rand(0, 2)), w = (shark ? rand(.5, .7) : rand(.6, .8)) * (rand(0, 1) < .5 ? 1 : -1), a = rand(0, 6.3), pod = pods;
+    for (let i = 0; i < n; i++) {
+      const g = new THREE.Group(); scene.add(g); g.rotation.order = 'YXZ';
+      const skin = flat(shark ? 0x6f7f8c : 0x5d8fb8), belly = flat(0xeef2f4);
+      mk(bodyG, skin, 0, 0, 0, g).scale.set(.5, .48, 2.1);
+      mk(bodyG, belly, 0, -.18, .2, g).scale.set(.38, .3, 1.6);
+      const tail = new THREE.Group(); tail.position.z = -2; g.add(tail);
+      if (shark) { for (const sy of [1, -1]) mk(new THREE.ConeGeometry(.3, 1.3, 4), skin, 0, sy * .55, -.3, tail).rotation.x = sy * -2.4; }
+      else mk(B3(1.6, .1, .6), skin, 0, 0, -.25, tail);                        // a dolphin's flat tail flukes
+      const fin = mk(new THREE.ConeGeometry(shark ? .42 : .25, shark ? 1.5 : .8, 4), skin, 0, shark ? .95 : .55, -.2, g);
+      fin.scale.z = .35; fin.rotation.x = -.35;                                    // dorsal fin
+      for (const sd of [1, -1]) mk(B3(.9, .08, .4), skin, sd * .6, -.2, .5, g).rotation.z = sd * -.4;   // flippers
+      if (!shark) mk(new THREE.ConeGeometry(.16, .7, 5), skin, 0, -.05, 2.3, g).rotation.x = Math.PI / 2;  // beak
+      for (const sd of [1, -1]) mk(B3(.06, .1, .1), flat(0x111111), sd * .34, .12, 1.45, g);
+      g.scale.setScalar(shark ? rand(1, 1.25) : rand(.85, 1));
+      fishes.push({ g, tail, cx, cz, R: R + i * 1.2, a: a - i * .25, w, y: shark ? WATER_Y - .55 : WATER_Y - 1.3 - i * .2, boost: 0, ph: rand(0, 6), jump: -1, up: false,
+        kind: shark ? 'shark' : 'dolphin', pod, peak: WATER_Y + 3, dur: 1.5, wake: 0 });
+    }
+    if (shark) sharks++; else pods++;
+  }
 }
+let podT = 2.5;
 function ripple(x, z, s = 1) {
   const m = mk(new THREE.RingGeometry(.55, .75, 18), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .55, depthWrite: false }), x, WATER_Y + .04, z);
   m.rotation.x = -Math.PI / 2; m.renderOrder = 3;
@@ -1952,8 +2115,14 @@ function stepLake(h) {
   // every few seconds a fish leaps out of the water
   if (fishes.length && (jumpT -= h) <= 0) {
     jumpT = rand(1.8, 4.5);
-    const f = fishes[Math.floor(rand(0, fishes.length))];
-    if (f.jump === -1) f.jump = 0;
+    const small = fishes.filter(f => f.kind === 'fish'), f = small[Math.floor(rand(0, small.length))];
+    if (f && f.jump === -1) f.jump = 0;
+  }
+  // and every so often a pod of dolphins leaps together, one after another
+  if (ISLE && (podT -= h) <= 0) {
+    podT = rand(2, 4.5);
+    const pod = Math.floor(rand(0, 4));
+    fishes.filter(f => f.pod === pod && f.kind === 'dolphin' && f.jump === -1).forEach((f, i) => { f.jump = -.25 * i - .01; });
   }
   for (const f of fishes) {
     const x = f.cx + Math.cos(f.a) * f.R, z = f.cz + Math.sin(f.a) * f.R;
@@ -1963,9 +2132,10 @@ function stepLake(h) {
     f.ph += h * (f.boost > 0 ? 22 : 7);
     let y = f.y + Math.sin(f.ph * .15) * .12, tilt = 0;
     if (f.jump < -.001 && f.jump > -1) { f.jump += h; if (f.jump >= 0) f.jump = 0; }
+    if (f.kind === 'shark' && (f.wake -= h) <= 0) { f.wake = .5; ripple(f.g.position.x, f.g.position.z, .5); }   // the fin cuts a wake
     if (f.jump >= 0) {   // a leap: an arc from its depth up past the surface and back down, nose up then nose down
-      f.jump += h / 1.15;
-      const t = Math.min(f.jump, 1), peak = WATER_Y + 1.4 + f.g.scale.x;
+      f.jump += h / (f.dur || 1.15);
+      const t = Math.min(f.jump, 1), peak = f.peak || WATER_Y + 1.4 + f.g.scale.x;
       y = f.y + (peak - f.y) * 4 * t * (1 - t); tilt = -1.15 * (1 - 2 * t);
       f.a += f.w * h * 2.2 / Math.max(1, f.R * .35);
       if (f.jump >= 1) f.jump = -1;
@@ -1978,20 +2148,20 @@ function stepLake(h) {
     f.g.position.set(f.cx + Math.cos(f.a) * f.R, y, f.cz + Math.sin(f.a) * f.R);
     f.g.rotation.y = Math.atan2(-Math.sin(f.a) * Math.sign(f.w), Math.cos(f.a) * Math.sign(f.w));   // face along the loop
     f.g.rotation.x = tilt;
-    f.tail.rotation.y = Math.sin(f.ph) * .45;
+    if (f.kind === 'dolphin') f.tail.rotation.x = Math.sin(f.ph * .6) * .35; else f.tail.rotation.y = Math.sin(f.ph * (f.kind === 'shark' ? .5 : 1)) * .45;
   }
 }
 // an egg plopping into the lake: a ring of ripples, and the fish nearby leap out in fright or dart away
 function eggInLake(p) {
   for (let i = 0; i < 4; i++) ripple(p.x, p.z, .9 + i * .45);
   tone(300, 90, .35, 'sine', .14);
-  const near = fishes.map(f => ({ f, d: Math.hypot(f.g.position.x - p.x, f.g.position.z - p.z) })).filter(o => o.d < 9).sort((a, b) => a.d - b.d);
+  const near = fishes.map(f => ({ f, d: Math.hypot(f.g.position.x - p.x, f.g.position.z - p.z) })).filter(o => o.d < (ISLE ? 14 : 9)).sort((a, b) => a.d - b.d);
   near.forEach((o, i) => {
-    if (i < 3 && o.f.jump < 0) o.f.jump = -.08 * i - .02;   // the closest few jump, one after another
+    if (i < 3 && o.f.jump < 0 && o.f.kind !== 'shark') o.f.jump = -.08 * i - .02;   // the closest few jump, one after another
     else o.f.boost = 1.6;
   });
 }
-function stepCritters(h) { stepScarecrows(h); stepFoxes(h); stepPeople(h); stepYeti(h); stepLake(h); }
+function stepCritters(h) { stepScarecrows(h); stepFoxes(h); stepPeople(h); stepYeti(h); stepLake(h); stepPuffs(h); }
 
 // an egg reaching a scarecrow, fox or person: they react, but the score doesn't change
 function eggHitsCritter(e) {
@@ -2130,7 +2300,7 @@ const ding = big => { tone(660, 660, .12, 'triangle', .14); tone(990, 990, .16, 
 // ------------------------------------------------------------ state
 const pos = V(0, 18, -120), vel = V(), F = V(0, 0, 1), R = V(-1, 0, 0);
 let heading = 0, pitch = 0, roll = 0, state = 'loading', score = 0, combo = 1, wave = 1, cooldown = 0, nextGolden = false, shake = 0, clock = 0;
-const MIN_CLEAR = 6, MAX_ALT = 70, BOUND = 210;
+const MIN_CLEAR = 6, MAX_ALT = 70, BOUND = ISLE ? 262 : 210;
 // mode: fly, land (auto descent), stow (folding the copter), walk, unstow, lift (climbing away)
 let mode = 'fly', modeT = 0, walkSpd = 0, gait = 0, flapT = 0;
 const ROOM_SCALE = .6;   // the chicken is drawn smaller indoors, in proportion to the furniture
@@ -2277,7 +2447,7 @@ function stepEggs(h) {
     }
     if (!landed && eggHitsCritter(e)) landed = true;
     if (!landed) {
-      const gy = Math.max(height(p.x, p.z), roofY(p.x, p.z), !SNOW && p.y < WATER_Y + .5 && Math.hypot(p.x - LAKE.x, p.z - LAKE.z) < LAKE.r + 16 ? WATER_Y : -1e9);
+      const gy = Math.max(height(p.x, p.z), roofY(p.x, p.z), p.y < WATER_Y + .5 && isWater(p.x, p.z) ? WATER_Y : -1e9);
       if (p.y <= gy) { p.y = gy; miss(e, gy === WATER_Y); landed = true; }
     }
     if (landed) { scene.remove(e.m); eggs.splice(i, 1); }
@@ -2719,7 +2889,7 @@ function start() {
   $('hud').classList.add('on');
   if (matchMedia('(pointer:coarse)').matches) $('touch').classList.add('on');
   updateHud();
-  banner(SNOW ? 'Snowy Peaks' : 'Wave 1');
+  banner(LEVEL === 'farm' ? 'Wave 1' : LEVELS[LEVEL]);
   saveBest();
   squall = 0; squallT = 35;
   renderer.domElement.focus && renderer.domElement.focus();
