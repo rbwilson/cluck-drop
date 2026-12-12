@@ -20,7 +20,7 @@ On the main menu, ← → pick your flyer:
 
 - **Cluck**: a white hen in an aviator cap and goggles.
 - **Midnight**: a fluffy black silkie with a pom-pom crest and a red scarf.
-- **Rusty**: a brown rooster with a tall red comb, a gold hackle cape, a sweeping green-black tail, spurs and aviator shades.
+- **Rusty**: a brown rooster with a solid gold head and neck, a tall red comb, a sweeping green-black tail, spurs and aviator shades.
 
 On a phone or tablet, use the on-screen stick and the climb, descend and EGG buttons, the LAND / FLY button, and the II button to pause. The game also pauses when you switch tabs.
 

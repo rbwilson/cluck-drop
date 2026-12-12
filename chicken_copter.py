@@ -124,26 +124,6 @@ RUSTY = pixel_image("N64_RoosterBody", [
     "bbdbbbdbbbdbbbdb",
 ], {'b': rgb('#8e4a1f'), 'd': rgb('#5e2c12'), 'g': rgb('#d9922e')})
 
-# the hackles: long gold and orange neck feathers, drawn as streaks
-HACKLE = pixel_image("N64_RoosterHackle", [
-    "oyooyooyooyooyoo",
-    "oyooyooyooyooyoo",
-    "oyroyroyroyroyro",
-    "oyroyroyroyroyro",
-    "yyoyyoyyoyyoyyoy",
-    "yyoyyoyyoyyoyyoy",
-    "oyooyooyooyooyoo",
-    "oyroyroyroyroyro",
-    "oyroyroyroyroyro",
-    "yyoyyoyyoyyoyyoy",
-    "yyoyyoyyoyyoyyoy",
-    "oyooyooyooyooyoo",
-    "oyooyooyooyooyoo",
-    "oyroyroyroyroyro",
-    "yyoyyoyyoyyoyyoy",
-    "yyoyyoyyoyyoyyoy",
-], {'o': rgb('#e0802a'), 'y': rgb('#f3b640'), 'r': rgb('#b2521c')})
-
 # the sickle tail feathers: near-black with a green sheen
 SICKLE = pixel_image("N64_RoosterSickle", [
     "kkkkgkkkkkkkgkkk",
@@ -225,7 +205,7 @@ M = {
     'scarf': material("Silkie_Scarf", '#e8412c', rough=0.7),
     'rusty': material("Rooster_Body", '#8e4a1f', RUSTY),
     'breast': material("Rooster_Breast", '#3a2214'),
-    'hackle': material("Rooster_Hackle", '#e0802a', HACKLE),
+    'rhead': material("Rooster_Head", '#e58a2e'),   # head, neck cape and hackle points: one solid gold
     'sickle': material("Rooster_Sickle", '#16211c', SICKLE, rough=0.4),
     'copper': material("Rooster_Copper", '#b8561e'),
     'comb': material("Rooster_Comb", '#e02a22'),
@@ -544,14 +524,14 @@ def build_rooster():
     sphere("Chicken_Body", (0, 0, 0.12), 0.32, (0.9, 1.15, 0.95), M['rusty'], chick)
     sphere("Chicken_Chest", (0, -0.25, 0.06), 0.2, (1, 0.9, 1.08), M['breast'], chick,
            seg=8, rings=6)
-    sphere("Chicken_Head", (0, -0.37, 0.36), 0.16, (1, 1, 1.08), M['hackle'], chick)
+    sphere("Chicken_Head", (0, -0.37, 0.36), 0.16, (1, 1, 1.08), M['rhead'], chick)   # one solid gold
     # the hackle cape: a shawl of long gold feathers over the neck and shoulders, ending in points
-    sphere("Rooster_Cape", (0, -0.27, 0.26), 0.22, (1.12, 0.95, 1.0), M['hackle'], chick,
+    sphere("Rooster_Cape", (0, -0.27, 0.26), 0.22, (1.12, 0.95, 1.0), M['rhead'], chick,
            seg=10, rings=7, smooth=False)
     for k in range(9):
         a = math.pi * (0.1 + 0.8 * k / 8)          # a fan round the back and sides
         x, y = math.cos(a) * 0.22, -0.2 + math.sin(a) * 0.17
-        cone(f"Rooster_Hackle.{k}", (x, y, 0.12), 0.06, 0.2, M['hackle'], chick,
+        cone(f"Rooster_Hackle.{k}", (x, y, 0.12), 0.06, 0.2, M['rhead'], chick,
              rot=(math.pi + 0.35 * math.sin(a), 0.35 * math.cos(a), 0))
     # a big single comb: five points of different heights, and a red face with long wattles
     box("Rooster_CombBase", (0, -0.39, 0.52), (0.05, 0.24, 0.06), M['comb'], chick)
