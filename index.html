@@ -1045,7 +1045,7 @@ function snowHome(y) {
     const l2 = new THREE.PointLight(0xffd08a, .9, 20); l2.position.set(0, 4.4, 0); g.add(l2);
   }
   doors.push({ x: TX + 1.6, z: cz, r: 1.5, room: ir, out: { x: TX + 4.4, z: cz, h: Math.PI / 2 } });
-  doors.push({ x: C.x0 - .6, z: mz, r: 2.4, room: cr, out: { x: C.x0 - 4.2, z: mz, h: -Math.PI / 2 } });
+  doors.push({ x: C.x0 - .6, z: mz, r: 2.4, room: cr, out: { x: C.x0 - 9.5, z: mz, h: -Math.PI / 2 } });   // far enough out that the camera behind the chicken is clear of the cave passage
 
   // ---- yard: a sled and a pile of snowballs
   const red = flat(0xd8382b), run = flat(0x6a6f7a);
