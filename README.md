@@ -11,7 +11,7 @@ An N64-style 3D browser game. Fly a quadcopter with a chicken strapped underneat
 | ↑ ↓ | Fly forward / back |
 | ← → | Turn left / right |
 | W S (or Q E) | Climb / descend |
-| Space | Drop an egg (on foot: flap and cluck) |
+| Space | Drop an egg (only while flying) |
 | L | Land / take off |
 | Esc or P | Pause (resume or quit to the main menu) |
 | M | Music on / off (also the ♪ button and the switch on the menu and pause screen) |
