@@ -37,7 +37,7 @@ On a phone or tablet, use the on-screen stick and the climb, descend and EGG but
 - **Snowy Peaks**: unlocks when you clear wave 5 on the Farm. Pick it on the menu under "Choose your level".
   - Targets sit on mountain summits as well as down in the valleys, so drop heights vary a lot.
   - A gondola rides a cable up the mountain with a bullseye on its roof, worth triple points.
-  - Home is an igloo (with the nest boxes) and an ice cave, a snowmobile laps the trail round them, and crates become ice blocks. No tractors up here.
+  - Home is an igloo (with the nest boxes) and an ice cave dug into a rocky mountain, a snowmobile laps the trail round them, and crates become ice blocks. No tractors up here.
   - The wind is stronger and gusty, and snow squalls blow in now and then and cut down how far you can see.
   - Snowmen, a colony of penguins on the frozen lake, two polar bears and skiers. An egg knocks a snowman's hat off, sends a penguin belly-sliding away and makes a polar bear rear up and roar. None of them score.
 - Your best wave on each level is saved on the device.

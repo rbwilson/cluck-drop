@@ -293,7 +293,7 @@ const MESAS = SNOW ? [] : [
 ];
 const LAKE = { x: -70, z: 45, r: 38 };
 const PATHS = SNOW ? [] : [{ x: 60, z: -30, r: 36, dir: 1 }, { x: -20, z: -140, r: 35, dir: -1 }];  // tractor loops (farm only)
-const ROAD = { x: 108, z: -115, r: SNOW ? 40 : 36, dir: -1 };  // loop round home: a dirt road for the pickup, a snow trail for the snowmobile
+const ROAD = { x: 108, z: -115, r: SNOW ? 45 : 36, dir: -1 };  // loop round home: a dirt road for the pickup, a snow trail for the snowmobile
 const onPath = (x, z, pad) => PATHS.concat(ROAD).some(p => Math.abs(Math.hypot(x - p.x, z - p.z) - p.r) < pad);
 const FARM = { x: 100, z: -112, r: 30 };
 // Snowy Peaks gondola: a cable from a valley station up to the summit of the second peak
@@ -342,7 +342,7 @@ function grassTexture() {
   for (let i = 0; i < p.count; i++) p.setY(i, height(p.getX(i), p.getZ(i)));
   g.computeVertexNormals();
   const n = g.attributes.normal, cols = [], uv = g.attributes.uv;
-  const grassA = new THREE.Color(SNOW ? 0xc9d8ea : 0x4aa82c), grassB = new THREE.Color(SNOW ? 0xf7faff : 0x7cc83a), dirt = new THREE.Color(SNOW ? 0x8c8f9a : 0xa8693a), sand = new THREE.Color(SNOW ? 0xdfe9f4 : 0xf0d98a), yard = new THREE.Color(SNOW ? 0xd9cdb8 : 0xb08a52);
+  const grassA = new THREE.Color(SNOW ? 0xc9d8ea : 0x4aa82c), grassB = new THREE.Color(SNOW ? 0xf7faff : 0x7cc83a), dirt = new THREE.Color(SNOW ? 0x8c8f9a : 0xa8693a), sand = new THREE.Color(SNOW ? 0xdfe9f4 : 0xf0d98a), yard = new THREE.Color(SNOW ? 0xdfe6ef : 0xb08a52);
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i), slope = 1 - n.getY(i);
     const c = grassA.clone().lerp(grassB, clamp((y + 2) / 14, 0, 1));
@@ -558,23 +558,62 @@ const nests = [];
 // They use building() for walls you bump into and the "roof" that hides when you walk in; the box walls are invisible.
 function snowHome(y) {
   const hidden = new THREE.MeshBasicMaterial({ visible: false });
-  const snowB = flat(0xf7fbff), line = flat(0xb9cde0), ice = flat(0xbfe6ff), fur = flat(0xf1ece0), furD = flat(0x8a7a6a);
+  const snowB = flat(0xf7fbff), line = flat(0x8ea5c2), ice = flat(0xbfe6ff), fur = flat(0xf1ece0), furD = flat(0x8a7a6a);
   const glow = flat(0x7fe3ff, { emissive: 0x2a8fb0 });
 
-  // ---- igloo: the chicken's home
-  const cx = FARM.x - 17, cz = FARM.z;
-  const ig = building({ name: 'Home', x: cx, z: cz, w: 12, d: 13, h: 5, door: { side: '+x', w: 3.4, h: 3.8 }, wall: hidden, floor: flat(0xa9cbe8), roof: hidden });
+  // N64-style definition: flat-shaded faces, each painted from a small palette so blocks and rock read clearly
+  const paint = (geo, fn) => {
+    const g = geo.index ? geo.toNonIndexed() : geo; g.computeVertexNormals();
+    const p = g.attributes.position, n = g.attributes.normal, cols = [], c = new THREE.Color();
+    for (let i = 0; i < p.count; i += 3) {
+      const cx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, cy = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, cz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
+      c.set(fn(cx, cy, cz, (n.getY(i) + n.getY(i + 1) + n.getY(i + 2)) / 3, i / 3));
+      for (let k = 0; k < 3; k++) cols.push(c.r, c.g, c.b);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    return g;
+  };
+  const vc = flat(0xffffff, { vertexColors: true }), vc2 = flat(0xffffff, { vertexColors: true, side: THREE.DoubleSide });
+  const brick = (row, col) => [0xf8fbff, 0xc9d8eb, 0xe2ebf6][(row + col) % 3];
+
+  // ---- igloo: the chicken's home, built from rows of snow blocks
+  const cx = FARM.x - 21, cz = FARM.z;
+  const ig = building({ name: 'Home', x: cx, z: cz, w: 12, d: 12, h: 5, door: { side: '+x', w: 3.4, h: 3.8 }, wall: hidden, floor: hidden, roof: hidden });
+  mk(new THREE.CircleGeometry(8.4, 16), flat(0xa9cbe8), cx, y + .05, cz).rotation.x = -Math.PI / 2;
   const dome = new THREE.Group(); scene.add(dome);
-  const R = 8.9, SY = .76;
-  mk(new THREE.SphereGeometry(R, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), snowB, cx, y, cz, dome).scale.y = SY;
-  for (const a of [.3, .62, .95, 1.25]) {   // rows of snow blocks
-    const ring = mk(new THREE.TorusGeometry(R * Math.cos(a) + .02, .08, 4, 28), line, cx, y + R * Math.sin(a) * SY, cz, dome);
+  const R = 9, SY = .76, ROWS = 6, SEG = 16;
+  const domeG = paint(new THREE.SphereGeometry(R, SEG, ROWS, 0, Math.PI * 2, 0, Math.PI / 2), (x, yy, z) => {
+    const th = Math.acos(clamp(yy / R, -1, 1)), row = Math.floor(th / (Math.PI / 2 / ROWS));
+    const ph = (Math.atan2(z, x) + Math.PI) / (Math.PI * 2) * SEG * 2;   // two blocks per face column
+    return brick(row, Math.floor(ph / 2 + (row % 2) * .5));
+  });
+  mk(domeG, vc, cx, y, cz, dome).scale.y = SY;
+  for (let k = 1; k < ROWS; k++) {   // dark grout between the rows
+    const th = k * Math.PI / 2 / ROWS;
+    const ring = mk(new THREE.TorusGeometry(R * Math.sin(th) + .02, .13, 4, 32), line, cx, y + R * Math.cos(th) * SY, cz, dome);
     ring.rotation.x = Math.PI / 2;
   }
-  // entrance tunnel: a half-pipe of snow sticking out of the door side
-  const tun = mk(new THREE.CylinderGeometry(2.5, 2.5, 3.6, 12, 1, true, 0, Math.PI), new THREE.MeshPhongMaterial({ color: 0xf7fbff, flatShading: true, shininess: 0, side: THREE.DoubleSide }), cx + R + 1.1, y, cz, dome);
-  tun.rotation.z = Math.PI / 2;
-  const sign = mk(new THREE.PlaneGeometry(3, 1.1), new THREE.MeshBasicMaterial({ map: labelTexture('HOME', '#2e6fc9', '#ffffff') }), cx + R + 2.95, y + 3.1, cz, dome);
+  {   // upright joints between blocks, staggered row to row like brickwork
+    const jg = new THREE.BoxGeometry(.2, 1, .2), up = new THREE.Vector3(0, 1, 0);
+    const on = (th, ph) => new THREE.Vector3(Math.cos(ph) * R * Math.sin(th) * 1.012, R * Math.cos(th) * SY * 1.012, Math.sin(ph) * R * Math.sin(th) * 1.012);
+    for (let k = 1; k < ROWS; k++) {
+      const n = Math.max(4, Math.round(10 * Math.sin((k + .5) * Math.PI / 2 / ROWS) + 2));
+      for (let j = 0; j < n; j++) {
+        const ph = (j + (k % 2) * .5) / n * Math.PI * 2;
+        if (Math.abs(Math.atan2(Math.sin(ph), Math.cos(ph))) < .35 && k >= ROWS - 2) continue;   // keep clear of the tunnel
+        const p0 = on(k * Math.PI / 2 / ROWS, ph), p1 = on((k + 1) * Math.PI / 2 / ROWS, ph), d = p0.clone().sub(p1);
+        const m = mk(jg, line, cx + (p0.x + p1.x) / 2, y + (p0.y + p1.y) / 2, cz + (p0.z + p1.z) / 2, dome);
+        m.scale.y = d.length(); m.quaternion.setFromUnitVectors(up, d.normalize());
+      }
+    }
+  }
+  // entrance tunnel of blocks, with a dark doorway
+  const TX = cx + R + .9;
+  const tunG = paint(new THREE.CylinderGeometry(2.6, 2.6, 4, 10, 3, true, 0, Math.PI), (x, yy, z) => brick(Math.floor((yy + 2) / 1.34), Math.floor((Math.atan2(z, x) + Math.PI) * 2)));
+  const tun = mk(tunG, vc2, TX, y, cz, dome); tun.rotation.z = Math.PI / 2;
+  for (const ex of [-2, 2]) { const r = mk(new THREE.TorusGeometry(2.6, .16, 4, 10, Math.PI), line, TX + ex, y, cz, dome); r.rotation.y = Math.PI / 2; }
+  const door = mk(new THREE.CircleGeometry(2.05, 10, 0, Math.PI), flat(0x22344a), TX + 1.9, y, cz, dome); door.rotation.y = Math.PI / 2;
+  const sign = mk(new THREE.PlaneGeometry(3, 1.1), new THREE.MeshBasicMaterial({ map: labelTexture('HOME', '#2e6fc9', '#ffffff') }), TX + 2.2, y + 3.4, cz, dome);
   sign.rotation.y = Math.PI / 2;
   ig.roof = dome; ig.eave = y + 2; ig.top = y + R * SY; ig.half = 6;
   // inside: nest boxes of ice with fur bedding, a fur bed and a glowing lantern
@@ -587,34 +626,56 @@ function snowHome(y) {
   mk(new THREE.CylinderGeometry(1.2, 1.3, .35, 14), fur, cx - 3.6, y + .18, cz + 4);
   mk(new THREE.TorusGeometry(1.1, .22, 6, 14), furD, cx - 3.6, y + .4, cz + 4).rotation.x = Math.PI / 2;
   posts.push({ x: cx - 3.6, z: cz + 4, r: 1.3 });
-  mk(new THREE.CircleGeometry(2.2, 14), flat(0x4b7bd1), cx + 1, y + .06, cz + .3).rotation.x = -Math.PI / 2;
+  mk(new THREE.CircleGeometry(2.2, 14), flat(0x4b7bd1), cx + 1, y + .08, cz + .3).rotation.x = -Math.PI / 2;
   mk(new THREE.BoxGeometry(.35, .5, .35), flat(0xffd34d, { emissive: 0xb07a00 }), cx + 1.5, y + .25, cz - 4.6);
   posts.push({ x: cx + 1.5, z: cz - 4.6, r: .4 });
 
-  // ---- ice cave: a rocky, icy mound with a dark mouth and icicles
-  const bx = FARM.x + 21, bz = FARM.z;
-  const cave = building({ name: 'Ice cave', x: bx, z: bz, w: 19, d: 22, h: 9, door: { side: '-x', w: 6, h: 6 }, wall: hidden, floor: flat(0x5f7896), roof: hidden });
-  const mound = new THREE.Group(); scene.add(mound);
-  const rockG = new THREE.IcosahedronGeometry(1, 2), pa = rockG.attributes.position;
-  for (let i = 0; i < pa.count; i++) { const k = 1 + Math.sin(pa.getX(i) * 7.3 + pa.getZ(i) * 5.1) * .07 + Math.cos(pa.getY(i) * 9.7) * .05; pa.setXYZ(i, pa.getX(i) * k, Math.max(0, pa.getY(i)) * k, pa.getZ(i) * k); }
-  rockG.computeVertexNormals();
-  const rock = mk(rockG, flat(0x93a3ba), bx, y, bz, mound); rock.scale.set(10.6, 11, 12.2);
-  const cap = mk(rockG, flat(0xf7fbff), bx + .3, y + .6, bz, mound); cap.scale.set(9.6, 10.4, 11);   // snow on top
-  for (const [ox, oz, sc] of [[3, -6, 3.2], [-1.5, 7, 2.6], [6, 4.5, 2.3]]) mk(new THREE.OctahedronGeometry(sc, 0), ice, bx + ox, y + 8.6, bz + oz, mound).scale.y = 1.6;
-  // the mouth: a dark arch on the door side, with icicles along the top
-  const mouth = mk(new THREE.CircleGeometry(3.6, 16, 0, Math.PI), flat(0x1c2a3a), bx - 10.75, y, bz, mound);
-  mouth.rotation.y = -Math.PI / 2;
-  for (let k = -3; k <= 3; k++) mk(new THREE.ConeGeometry(.28, 1.4 - Math.abs(k) * .15, 5), ice, bx - 10.8, y + 3.3 - Math.abs(k) * .32, bz + k * 1, mound).rotation.x = Math.PI;
-  const csign = mk(new THREE.PlaneGeometry(4, 1.25), new THREE.MeshBasicMaterial({ map: labelTexture('ICE CAVE', '#1c2a3a', '#bfe6ff', 320, 96) }), bx - 10.3, y + 4.7, bz, mound);
+  // ---- ice cave: dug into the foot of a rocky, snow-capped mountain
+  const bx = FARM.x + 29, bz = FARM.z, MX = 13.5, MZ = 15.5, MH = 26;
+  const cave = building({ name: 'Ice cave', x: bx, z: bz, w: 18, d: 20, h: 9, door: { side: '-x', w: 6, h: 6 }, wall: hidden, floor: hidden, roof: hidden });
+  mk(new THREE.CircleGeometry(1, 18), flat(0x5f7896), bx, y + .05, bz).scale.set(MX - 1, MZ - 1, 1);
+  scene.children[scene.children.length - 1].rotation.x = -Math.PI / 2;
+  const mtn = new THREE.Group(); scene.add(mtn);
+  {
+    // rings up the mountain: a sheer cliff at the base for the cave mouth, then a jagged peak
+    const S = 11, rings = [[0, 1], [6.5, 1], [10, .8], [13.5, .62], [17, .47], [20.5, .3], [23.5, .15]], pts = [];
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (const [h, f] of rings) {
+      const row = [];
+      for (let s = 0; s < S; s++) {
+        const a = Math.PI + ((s + .5) / S) * Math.PI * 2;   // the face between the last and first vertex looks at the yard (-x)
+        const flatFace = h <= 7 && (s <= 1 || s >= S - 2);
+        const j = flatFace ? 1 : h === 0 ? .94 + rnd() * .06 : f === 1 ? .84 + rnd() * .1 : .7 + rnd() * .5;
+        row.push([Math.cos(a) * MX * f * j, h + (h > 0 && !flatFace ? (rnd() - .5) * 3 : 0), Math.sin(a) * MZ * f * j]);
+      }
+      pts.push(row);
+    }
+    const pos = [];
+    for (let r = 0; r < rings.length - 1; r++) for (let s = 0; s < S; s++) {
+      const a = pts[r][s], b = pts[r][(s + 1) % S], c = pts[r + 1][(s + 1) % S], d = pts[r + 1][s];
+      pos.push(...a, ...c, ...b, ...a, ...d, ...c);
+    }
+    const top = pts[rings.length - 1], tip = [1.2, MH, -.8];
+    for (let s = 0; s < S; s++) pos.push(...top[s], ...tip, ...top[(s + 1) % S]);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const rockC = [0x6f7d93, 0x5b677c, 0x818ea3, 0x4e586b];
+    mk(paint(g, (x, yy, z, ny, i) => (yy > 17 && i % 5) || (yy > 12 && i % 3 === 0) || ny > .6 ? (i % 2 ? 0xf6f9ff : 0xd6e2f0) : rockC[(i * 7 + Math.floor(yy / 4)) % 4]), vc, bx, y, bz, mtn);
+  }
+  // the mouth: a dark arch in the cliff, framed with rock and hung with icicles
+  const MXF = bx - MX * Math.cos(Math.PI / 11) - .06;
+  const mouth = mk(new THREE.CircleGeometry(3.6, 12, 0, Math.PI), flat(0x101a26), MXF, y, bz, mtn); mouth.rotation.y = -Math.PI / 2;
+  const arch = mk(new THREE.TorusGeometry(3.85, .45, 4, 12, Math.PI), flat(0x5d6a80), MXF - .05, y, bz, mtn); arch.rotation.y = -Math.PI / 2;
+  for (let k = -3; k <= 3; k++) mk(new THREE.ConeGeometry(.28, 1.4 - Math.abs(k) * .15, 5), ice, MXF - .3, y + 3.5 - Math.abs(k) * .3, bz + k * .95, mtn).rotation.x = Math.PI;
+  const csign = mk(new THREE.PlaneGeometry(4, 1.25), new THREE.MeshBasicMaterial({ map: labelTexture('ICE CAVE', '#1c2a3a', '#bfe6ff', 320, 96) }), MXF - .1, y + 5.4, bz, mtn);
   csign.rotation.y = -Math.PI / 2;
-  cave.roof = mound; cave.eave = y + 5.5; cave.top = y + 12; cave.half = 9.5;
+  cave.roof = mtn; cave.eave = y + 7; cave.top = y + MH; cave.half = 9;
   // inside: ice crystals, stalagmites and a frozen pool
-  for (const [ox, oz, sc] of [[6.5, -7.3, 1.3], [7.3, 6.5, 1.6], [2.2, 8.7, 1], [5, -2.2, .9], [-2, -8, 1.1]]) {
+  for (const [ox, oz, sc] of [[6, -7, 1.3], [6.5, 6, 1.6], [2, 8.2, 1], [5, -2.2, .9], [-2, -7.5, 1.1]]) {
     mk(new THREE.OctahedronGeometry(.8 * sc, 0), glow, bx + ox, y + 1.1 * sc, bz + oz).scale.y = 1.8;
     posts.push({ x: bx + ox, z: bz + oz, r: .9 * sc });
   }
-  for (const [ox, oz] of [[-4.4, 8], [1, -8.5], [8, 1], [-5, -6]]) { mk(new THREE.ConeGeometry(.9, 2.8, 6), flat(0x93a3ba), bx + ox, y + 1.4, bz + oz); posts.push({ x: bx + ox, z: bz + oz, r: .9 }); }
-  const pool = mk(new THREE.CircleGeometry(3, 16), new THREE.MeshPhongMaterial({ color: 0x8fd3f5, shininess: 90, specular: 0xffffff }), bx + 1.5, y + .07, bz + 2.2);
+  for (const [ox, oz] of [[-4, 7.5], [1, -8], [7.5, 1], [-4.5, -6]]) { mk(new THREE.ConeGeometry(.9, 2.8, 6), flat(0x7b8aa3), bx + ox, y + 1.4, bz + oz); posts.push({ x: bx + ox, z: bz + oz, r: .9 }); }
+  const pool = mk(new THREE.CircleGeometry(3, 16), new THREE.MeshPhongMaterial({ color: 0x8fd3f5, shininess: 90, specular: 0xffffff }), bx + 1.5, y + .09, bz + 2.2);
   pool.rotation.x = -Math.PI / 2; pool.scale.x = 1.4;
 
   // ---- yard: a sled and a pile of snowballs
