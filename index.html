@@ -1863,7 +1863,7 @@ if (SNOW && window.YETI_GLB && cage) {
 }
 // ---- the lake: fish swimming under the see-through water, and ripples where the chicken paddles
 const fishes = [], ripples = [];
-let rippleT = 0;
+let rippleT = 0, jumpT = 3;
 if (!SNOW) {
   const deep = (x, z, d) => height(x, z) < WATER_Y - d;
   const bodyG = new THREE.IcosahedronGeometry(1, 0), tailG = new THREE.ConeGeometry(.55, .9, 4), finG = new THREE.BoxGeometry(.08, .5, .6);
@@ -1884,8 +1884,8 @@ if (!SNOW) {
       const tail = mk(tailG, flat(c1), 0, 0, -1.25, g);
       mk(finG, flat(c2), 0, .55, -.1, g).rotation.x = -.5;            // dorsal fin
       for (const sd of [1, -1]) mk(B3(.06, .12, .12), flat(0x111111), sd * .33, .15, .68, g);   // eyes
-      g.scale.setScalar(sz * (1 - i * .12));
-      fishes.push({ g, tail, cx, cz, R: R + i * .5, a: a - i * .35, w, y: y - i * .2, boost: 0, ph: rand(0, 6) });
+      g.scale.setScalar(sz * (1 - i * .12)); g.rotation.order = 'YXZ';   // yaw, then pitch the nose up or down for jumps
+      fishes.push({ g, tail, cx, cz, R: R + i * .5, a: a - i * .35, w, y: y - i * .2, boost: 0, ph: rand(0, 6), jump: -1, up: false });
     }
   }
 }
@@ -1906,14 +1906,34 @@ function stepLake(h) {
     if (r.t > 1.4) { scene.remove(r.m); r.m.material.dispose(); r.m.geometry.dispose(); ripples.splice(i, 1); }
   }
   const floating = onFoot() && !room && floatDepth(pos.x, pos.z) > .3;
+  // every few seconds a fish leaps out of the water
+  if (fishes.length && (jumpT -= h) <= 0) {
+    jumpT = rand(1.8, 4.5);
+    const f = fishes[Math.floor(rand(0, fishes.length))];
+    if (f.jump < 0) f.jump = 0;
+  }
   for (const f of fishes) {
     const x = f.cx + Math.cos(f.a) * f.R, z = f.cz + Math.sin(f.a) * f.R;
     if (floating && f.boost <= 0 && Math.hypot(pos.x - x, pos.z - z) < 3.2) f.boost = 1.4;   // startled: a quick dart
     f.boost -= h;
     f.a += f.w * h * (f.boost > 0 ? 4 : 1) / Math.max(1, f.R * .35);
     f.ph += h * (f.boost > 0 ? 22 : 7);
-    f.g.position.set(f.cx + Math.cos(f.a) * f.R, f.y + Math.sin(f.ph * .15) * .12, f.cz + Math.sin(f.a) * f.R);
+    let y = f.y + Math.sin(f.ph * .15) * .12, tilt = 0;
+    if (f.jump >= 0) {   // a leap: an arc from its depth up past the surface and back down, nose up then nose down
+      f.jump += h / 1.15;
+      const t = Math.min(f.jump, 1), peak = WATER_Y + 1.4 + f.g.scale.x;
+      y = f.y + (peak - f.y) * 4 * t * (1 - t); tilt = -1.15 * (1 - 2 * t);
+      f.a += f.w * h * 2.2 / Math.max(1, f.R * .35);
+      if (f.jump >= 1) f.jump = -1;
+    }
+    const up = y > WATER_Y;
+    if (up !== f.up) {   // breaking the surface, on the way out and back in
+      f.up = up; ripple(f.g.position.x, f.g.position.z, .8 + f.g.scale.x);
+      if (Math.hypot(pos.x - f.g.position.x, pos.z - f.g.position.z) < 45) tone(up ? 520 : 380, up ? 900 : 160, .12, 'sine', .05);
+    }
+    f.g.position.set(f.cx + Math.cos(f.a) * f.R, y, f.cz + Math.sin(f.a) * f.R);
     f.g.rotation.y = Math.atan2(-Math.sin(f.a) * Math.sign(f.w), Math.cos(f.a) * Math.sign(f.w));   // face along the loop
+    f.g.rotation.x = tilt;
     f.tail.rotation.y = Math.sin(f.ph) * .45;
   }
 }
