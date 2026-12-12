@@ -284,8 +284,8 @@ const MESAS = SNOW ? [] : [
   { x: 40, z: -95, r: 24, h: 12 }, { x: -30, z: 105, r: 26, h: 14 },
 ];
 const LAKE = { x: -70, z: 45, r: 38 };
-const PATHS = [{ x: 60, z: -30, r: 36, dir: 1 }, { x: -20, z: -140, r: 35, dir: -1 }];
-const ROAD = { x: 108, z: -115, r: 36, dir: -1 };  // dirt loop road round the farm the pickup drives
+const PATHS = SNOW ? [] : [{ x: 60, z: -30, r: 36, dir: 1 }, { x: -20, z: -140, r: 35, dir: -1 }];  // tractor loops (farm only)
+const ROAD = { x: 108, z: -115, r: 36, dir: -1 };  // loop round home: a dirt road for the pickup, a snow trail for the snowmobile
 const onPath = (x, z, pad) => PATHS.concat(ROAD).some(p => Math.abs(Math.hypot(x - p.x, z - p.z) - p.r) < pad);
 const FARM = { x: 100, z: -112, r: 30 };
 // Snowy Peaks gondola: a cable from a valley station up to the summit of the second peak
@@ -363,7 +363,7 @@ function grassTexture() {
   }
   const rg = new THREE.BufferGeometry();
   rg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); rg.setIndex(idx); rg.computeVertexNormals();
-  mk(rg, lam(SNOW ? 0xa8998a : 0xb98a55, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  mk(rg, lam(SNOW ? 0xc6d3e2 : 0xb98a55, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
 }
 
 // ------------------------------------------------------------ scenery
@@ -468,6 +468,8 @@ const nests = [];
   mk(new THREE.CylinderGeometry(3.0, 3.0, .05, 16), cream, FARM.x, y + .32, FARM.z);
   const egg = mk(new THREE.CircleGeometry(1.2, 16), flat(0xffc21a), FARM.x, y + .36, FARM.z); egg.rotation.x = -Math.PI / 2; egg.scale.set(.8, 1.05, 1);
 
+  if (SNOW) snowHome(y);
+  else {
   // ---- the coop: the chicken's house
   const cx = FARM.x - 13, cz = FARM.z;
   building({ name: 'Home', x: cx, z: cz, w: 8, d: 9, h: 3.8, door: { side: '+x', w: 2.6, h: 3.0 },
@@ -542,6 +544,78 @@ const nests = [];
   mk(new THREE.BoxGeometry(.15, 1.2, .15), wood, FARM.x - 6, y + .6, FARM.z - 10);
   mk(new THREE.BoxGeometry(.9, .55, .5), flat(0x3d8bd9), FARM.x - 6, y + 1.45, FARM.z - 10);
   posts.push({ x: FARM.x - 6, z: FARM.z - 10, r: .5 });
+  }
+}
+// Snowy Peaks home: an igloo (with the nest boxes) and an ice cave where the coop and barn stand on the farm.
+// They use building() for walls you bump into and the "roof" that hides when you walk in; the box walls are invisible.
+function snowHome(y) {
+  const hidden = new THREE.MeshBasicMaterial({ visible: false });
+  const snowB = flat(0xf7fbff), line = flat(0xb9cde0), ice = flat(0xbfe6ff), fur = flat(0xf1ece0), furD = flat(0x8a7a6a);
+  const glow = flat(0x7fe3ff, { emissive: 0x2a8fb0 });
+
+  // ---- igloo: the chicken's home
+  const cx = FARM.x - 13, cz = FARM.z;
+  const ig = building({ name: 'Home', x: cx, z: cz, w: 8, d: 9, h: 3.8, door: { side: '+x', w: 2.6, h: 3.0 }, wall: hidden, floor: flat(0xa9cbe8), roof: hidden });
+  const dome = new THREE.Group(); scene.add(dome);
+  const R = 6.1, SY = .78;
+  mk(new THREE.SphereGeometry(R, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), snowB, cx, y, cz, dome).scale.y = SY;
+  for (const a of [.3, .62, .95, 1.25]) {   // rows of snow blocks
+    const ring = mk(new THREE.TorusGeometry(R * Math.cos(a) + .02, .06, 4, 24), line, cx, y + R * Math.sin(a) * SY, cz, dome);
+    ring.rotation.x = Math.PI / 2;
+  }
+  // entrance tunnel: a half-pipe of snow sticking out of the door side
+  const tun = mk(new THREE.CylinderGeometry(1.75, 1.75, 3.2, 12, 1, true, 0, Math.PI), new THREE.MeshPhongMaterial({ color: 0xf7fbff, flatShading: true, shininess: 0, side: THREE.DoubleSide }), cx + 5.6, y, cz, dome);
+  tun.rotation.z = Math.PI / 2;
+  const sign = mk(new THREE.PlaneGeometry(2.4, .9), new THREE.MeshBasicMaterial({ map: labelTexture('HOME', '#2e6fc9', '#ffffff') }), cx + 7.25, y + 2.25, cz, dome);
+  sign.rotation.y = Math.PI / 2;
+  ig.roof = dome; ig.eave = y + 1.5; ig.top = y + R * SY; ig.half = 4;
+  // inside: nest boxes of ice with fur bedding, a fur bed and a glowing lantern
+  for (const nz of [-2.8, -1.2]) {
+    solid(new THREE.BoxGeometry(1.3, .9, 1.4), ice, cx - 3.25, y + .45, cz + nz);
+    mk(new THREE.BoxGeometry(1.1, .2, 1.2), fur, cx - 3.25, y + .95, cz + nz);
+    const e = mk(eggG2(), flat(0xfffaf0), cx - 3.15, y + 1.15, cz + nz); e.rotation.z = .4;
+    nests.push({ x: cx - 3.25, z: cz + nz, egg: e, t: 0 });
+  }
+  mk(new THREE.CylinderGeometry(1.2, 1.3, .35, 14), fur, cx - 2.2, y + .18, cz + 2.8);
+  mk(new THREE.TorusGeometry(1.1, .22, 6, 14), furD, cx - 2.2, y + .4, cz + 2.8).rotation.x = Math.PI / 2;
+  posts.push({ x: cx - 2.2, z: cz + 2.8, r: 1.3 });
+  mk(new THREE.CircleGeometry(1.6, 14), flat(0x4b7bd1), cx + .8, y + .06, cz + .3).rotation.x = -Math.PI / 2;
+  mk(new THREE.BoxGeometry(.35, .5, .35), flat(0xffd34d, { emissive: 0xb07a00 }), cx + 1, y + .25, cz - 3);
+  posts.push({ x: cx + 1, z: cz - 3, r: .4 });
+
+  // ---- ice cave: a rocky, icy mound with a dark mouth and icicles
+  const bx = FARM.x + 15, bz = FARM.z;
+  const cave = building({ name: 'Ice cave', x: bx, z: bz, w: 13, d: 15, h: 6.5, door: { side: '-x', w: 5, h: 5.2 }, wall: hidden, floor: flat(0x5f7896), roof: hidden });
+  const mound = new THREE.Group(); scene.add(mound);
+  const rockG = new THREE.IcosahedronGeometry(1, 2), pa = rockG.attributes.position;
+  for (let i = 0; i < pa.count; i++) { const k = 1 + Math.sin(pa.getX(i) * 7.3 + pa.getZ(i) * 5.1) * .07 + Math.cos(pa.getY(i) * 9.7) * .05; pa.setXYZ(i, pa.getX(i) * k, Math.max(0, pa.getY(i)) * k, pa.getZ(i) * k); }
+  rockG.computeVertexNormals();
+  const rock = mk(rockG, flat(0x93a3ba), bx, y, bz, mound); rock.scale.set(7.4, 8, 8.4);
+  const cap = mk(rockG, flat(0xf7fbff), bx + .3, y + .6, bz, mound); cap.scale.set(6.6, 7.6, 7.6);   // snow on top
+  for (const [ox, oz, sc] of [[2, -4, 2.2], [-1, 5, 1.8], [4, 3, 1.6]]) mk(new THREE.OctahedronGeometry(sc, 0), ice, bx + ox, y + 6.2, bz + oz, mound).scale.y = 1.6;
+  // the mouth: a dark arch on the door side, with icicles along the top
+  const mouth = mk(new THREE.CircleGeometry(2.6, 16, 0, Math.PI), flat(0x1c2a3a), bx - 7.5, y, bz, mound);
+  mouth.rotation.y = -Math.PI / 2;
+  for (let k = -2; k <= 2; k++) mk(new THREE.ConeGeometry(.22, 1.1 - Math.abs(k) * .15, 5), ice, bx - 7.55, y + 2.35 - Math.abs(k) * .35, bz + k * .9, mound).rotation.x = Math.PI;
+  const csign = mk(new THREE.PlaneGeometry(3.2, 1), new THREE.MeshBasicMaterial({ map: labelTexture('ICE CAVE', '#1c2a3a', '#bfe6ff', 320, 96) }), bx - 7.9, y + 3.6, bz, mound);
+  csign.rotation.y = -Math.PI / 2;
+  cave.roof = mound; cave.eave = y + 4; cave.top = y + 8.5; cave.half = 6.5;
+  // inside: ice crystals, stalagmites and a frozen pool
+  for (const [ox, oz, sc] of [[4.5, -5, 1], [5, 4.5, 1.3], [1.5, 6, .8], [3.5, -1.5, .7]]) {
+    mk(new THREE.OctahedronGeometry(.8 * sc, 0), glow, bx + ox, y + 1.1 * sc, bz + oz).scale.y = 1.8;
+    posts.push({ x: bx + ox, z: bz + oz, r: .9 * sc });
+  }
+  for (const [ox, oz] of [[-3, 5.5], [0, -5.5], [5.5, 0]]) { mk(new THREE.ConeGeometry(.7, 2.2, 6), flat(0x93a3ba), bx + ox, y + 1.1, bz + oz); posts.push({ x: bx + ox, z: bz + oz, r: .7 }); }
+  const pool = mk(new THREE.CircleGeometry(2.2, 16), new THREE.MeshPhongMaterial({ color: 0x8fd3f5, shininess: 90, specular: 0xffffff }), bx + 1, y + .07, bz + 1.5);
+  pool.rotation.x = -Math.PI / 2; pool.scale.x = 1.4;
+
+  // ---- yard: a sled and a pile of snowballs
+  const red = flat(0xd8382b), run = flat(0x6a6f7a);
+  for (const sx of [.55, -.55]) mk(new THREE.BoxGeometry(.12, .12, 2.6), run, FARM.x - 3 + sx, y + .08, FARM.z + 9);
+  mk(new THREE.BoxGeometry(1.3, .15, 2.2), red, FARM.x - 3, y + .4, FARM.z + 9);
+  posts.push({ x: FARM.x - 3, z: FARM.z + 9, r: 1.2 });
+  for (const [ox, oy, oz] of [[0, .4, 0], [.75, .4, .2], [.35, .4, .75], [.35, 1.05, .3]]) mk(new THREE.IcosahedronGeometry(.42, 1), snowB, FARM.x - 6 + ox, y + oy, FARM.z - 10 + oz);
+  posts.push({ x: FARM.x - 5.6, z: FARM.z - 9.7, r: 1 });
 }
 function eggG2() { const g = new THREE.SphereGeometry(.2, 8, 6); g.scale(1, 1.3, 1); return g; }
 
@@ -653,7 +727,7 @@ function levelUi() {
   });
   const best = bestWave(LEVEL);
   $('lvlNote').textContent = !snowOpen ? `Clear wave ${UNLOCK_WAVE} on the Farm to unlock Snowy Peaks.`
-    : best ? `${LEVELS[LEVEL]} best: wave ${best}` : SNOW ? 'Gondola, snowplows, squalls and gusty mountain wind.' : 'Your home turf.';
+    : best ? `${LEVELS[LEVEL]} best: wave ${best}` : SNOW ? 'An igloo home, a gondola, a snowmobile, squalls and gusty mountain wind.' : 'Your home turf.';
 }
 document.querySelectorAll('.lvl').forEach(b => b.addEventListener('click', () => {
   if (b.dataset.l === LEVEL || b.disabled) return;
@@ -661,6 +735,7 @@ document.querySelectorAll('.lvl').forEach(b => b.addEventListener('click', () =>
   location.reload();
 }));
 levelUi();
+if (SNOW) $('howto').textContent = 'Drop egg bombs on every bullseye, from the summits down to the valleys. Hit the middle and keep hitting for a combo. The gondola and the snowmobile carry bonus targets worth triple. Ice blocks take two eggs. Mountain wind gusts, and snow squalls blow in. Land at home to walk around your igloo and the ice cave.';
 // fold the quadcopter into a backpack: s = 0 flying, 1 stowed
 function pose(e, s) {
   if (!e || !e.copter) return;
@@ -743,7 +818,7 @@ const TR_R = 3.2, TR_SPEED = 7;
 const tractors = PATHS.map(p => {
   const tr = new THREE.Group(), tl = new THREE.Group();
   tr.rotation.order = tl.rotation.order = 'YXZ';
-  const red = flat(SNOW ? 0xff8a1a : 0xe8412c), blk = flat(0x26262a), yel = flat(0xffc21a), grey = flat(0x5a5f6a), wood = flat(0x9a6a3a);
+  const red = flat(0xe8412c), blk = flat(0x26262a), yel = flat(0xffc21a), grey = flat(0x5a5f6a), wood = flat(0x9a6a3a);
   const wheels = [];
   const wheel = (parent, x, y, z, r, w) => {
     const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g);
@@ -759,10 +834,6 @@ const tractors = PATHS.map(p => {
   mk(new THREE.BoxGeometry(1.9, .7, .2), grey, 0, 1.5, 2.55, tr);          // grille
   wheel(tr, 1.45, 1.3, -1.1, 1.3, .8); wheel(tr, -1.45, 1.3, -1.1, 1.3, .8);
   wheel(tr, 1.15, .75, 1.7, .75, .5); wheel(tr, -1.15, .75, 1.7, .75, .5);
-  if (SNOW) {  // a snowplow blade on the front
-    const blade = mk(new THREE.BoxGeometry(3.6, 1.3, .25), yel, 0, .9, 3.2, tr); blade.rotation.y = .25; blade.rotation.x = -.25;
-    mk(new THREE.BoxGeometry(.25, .25, 1), grey, 0, 1, 2.8, tr);
-  }
   mk(new THREE.BoxGeometry(4.2, .4, 5), wood, 0, 1.25, 0, tl);              // trailer bed
   mk(new THREE.BoxGeometry(.25, .25, 2.4), grey, 0, 1, 3.4, tl);            // hitch
   wheel(tl, 2.2, .6, 0, .6, .4); wheel(tl, -2.2, .6, 0, .6, .4);
@@ -771,15 +842,27 @@ const tractors = PATHS.map(p => {
   const flag = mk(new THREE.BoxGeometry(.08, 4, .08), grey, 1.9, 3.2, -2.3, tl);
   mk(new THREE.BoxGeometry(.06, .9, 1.4), yel, 1.9, 4.6, -1.6, tl);
   scene.add(tr, tl);
-  return { p, a: rand(0, 6.3), tr, tl, wheels, disc, active: true, cool: 0, top: 0, speed: TR_SPEED, R: TR_R, mult: 2, trail: 8.6, discY: 1.5, name: SNOW ? 'Snowplow' : 'Tractor' };
+  return { p, a: rand(0, 6.3), tr, tl, wheels, disc, active: true, cool: 0, top: 0, speed: TR_SPEED, R: TR_R, mult: 2, trail: 8.6, discY: 1.5, name: 'Tractor' };
 });
-// the farmer's pickup: laps the farm road, faster than the tractors and worth triple
+// the farmer's pickup (a snowmobile on Snowy Peaks): laps the loop round home, fast and worth triple
 {
   const PK_R = 2.1;
   const tl = new THREE.Group(); tl.rotation.order = 'YXZ';
   const body = new THREE.Group(); body.position.z = 1.6; tl.add(body);  // origin = centre of the bed's bullseye
   const blue = flat(0x2e6fc9), blk = flat(0x26262a), grey = flat(0xc9ccd2), glass = flat(0x9fe2ff);
   const wheels = [];
+  if (SNOW) {  // a snowmobile: skis at the front, a track at the back, a rider in a red jacket
+    const sled = flat(0x7d3cc9), rider = flat(0xe8412c);
+    for (const sx of [.75, -.75]) { mk(new THREE.BoxGeometry(.25, .12, 2.6), blk, sx, .1, 2.6, body); mk(new THREE.BoxGeometry(.12, .5, .12), grey, sx, .4, 2.6, body); }
+    mk(new THREE.BoxGeometry(1.4, .6, 3.2), blk, 0, .4, -.6, body);                 // track
+    mk(new THREE.BoxGeometry(1.8, .7, 3.6), sled, 0, .95, .5, body);               // hull
+    mk(new THREE.BoxGeometry(1.5, .5, 1.6), sled, 0, 1.3, 1.9, body).rotation.x = -.3;
+    mk(new THREE.BoxGeometry(1.3, .7, .1), glass, 0, 1.8, 1.25, body).rotation.x = -.5;  // windshield
+    mk(new THREE.BoxGeometry(1.2, .35, 2), blk, 0, 1.45, -.4, body);              // seat
+    mk(new THREE.BoxGeometry(1, 1.2, .7), rider, 0, 2.2, .1, body);                // rider
+    mk(new THREE.IcosahedronGeometry(.42, 1), flat(0x26262a), 0, 3.05, .15, body);  // helmet
+  }
+  if (!SNOW) {
   for (const [x, z] of [[1.25, 1.6], [-1.25, 1.6], [1.25, -2.1], [-1.25, -2.1]]) {
     const g = new THREE.Group(); g.position.set(x, .62, z); body.add(g);
     mk(new THREE.CylinderGeometry(.62, .62, .45, 10), blk, 0, 0, 0, g).rotation.z = Math.PI / 2;
@@ -794,10 +877,14 @@ const tractors = PATHS.map(p => {
   mk(new THREE.BoxGeometry(2.4, .3, 3.4), blue, 0, .95, -1.6, body);    // bed floor
   for (const s of [1, -1]) mk(new THREE.BoxGeometry(.2, .8, 3.4), blue, s * 1.1, 1.4, -1.6, body);  // bed sides
   mk(new THREE.BoxGeometry(2.4, .8, .2), blue, 0, 1.4, -3.3, body);     // tailgate
-  const disc = new THREE.Group(); disc.position.y = 1.85; tl.add(disc);
+  }
+  // the bullseye: in the pickup's bed, or on a board behind the snowmobile's seat
+  const discY = SNOW ? 1.95 : 1.85;
+  const disc = new THREE.Group(); disc.position.y = discY; tl.add(disc);  // at the origin, where hits are measured
+  if (SNOW) mk(new THREE.BoxGeometry(.2, .7, .2), grey, 0, 1.6, 0, tl);
   RINGS.forEach((r, i) => { const c = mk(new THREE.CircleGeometry(r[0] * PK_R / 4.5, 18), ringMs[i], 0, i * .02, 0, disc); c.rotation.x = -Math.PI / 2; });
   scene.add(tl);
-  tractors.push({ p: ROAD, a: rand(0, 6.3), tr: null, tl, wheels, disc, active: true, cool: 0, top: 0, speed: 13, R: PK_R, mult: 3, trail: 0, discY: 1.88, name: 'Pickup' });
+  tractors.push({ p: ROAD, a: rand(0, 6.3), tr: null, tl, wheels, disc, active: true, cool: 0, top: 0, speed: 13, R: PK_R, mult: 3, trail: 0, discY: discY + .03, name: SNOW ? 'Snowmobile' : 'Pickup' });
 }
 // Snowy Peaks: a gondola cabin with a bullseye on its roof rides the cable up and down the mountain
 if (SNOW) {
@@ -1084,7 +1171,7 @@ const people = [];
   ];
   for (const o of LOOKS) {
     const g = new THREE.Group(), body = new THREE.Group(); g.add(body); body.scale.setScalar(o.sc); scene.add(g);
-    if (SNOW && o.hat !== 'straw') { o.hat = 'beanie'; o.shirt = [0x2e86c1, 0xff5ab0, 0x3aa35a][people.length % 3]; o.legs = 0x2a2e3a; }
+    if (SNOW) { o.hat = 'beanie'; o.shirt = [0x2e86c1, 0xff5ab0, 0x3aa35a][people.length % 3]; o.legs = 0x2a2e3a; }
     const skin = flat(o.skin), shirt = flat(o.shirt), legsM = flat(o.legs), shoe = flat(0x3a2418);
     const legs = [limb(body, .3, 1.6, 0, .42, 1.6, .45, legsM, shoe), limb(body, -.3, 1.6, 0, .42, 1.6, .45, legsM, shoe)];
     if (o.hat === 'beanie') for (const l of legs) mk(B3(.3, .08, 2.8), flat(0xffc21a), 0, -1.62, .35, l);  // skis
@@ -1749,7 +1836,7 @@ function frame(now) {
     $('windArrow').setAttribute('transform', `rotate(${deg.toFixed(1)} 20 20)`);
     $('windTxt').textContent = windNow < .8 ? 'Calm' : `Wind ${Math.round(windNow)} m/s`;
     const inB = buildingAt(pos.x, pos.z);
-    $('alt').textContent = mode === 'fly' ? `Height ${Math.round(agl)} m` : mode === 'land' ? 'Landing…' : mode === 'stow' ? 'Packing up the copter' : mode === 'unstow' ? 'Rotors up!' : mode === 'lift' ? 'Taking off' : inB ? (inB.name === 'Home' ? 'Home sweet home' : 'In the barn') : 'On foot';
+    $('alt').textContent = mode === 'fly' ? `Height ${Math.round(agl)} m` : mode === 'land' ? 'Landing…' : mode === 'stow' ? 'Packing up the copter' : mode === 'unstow' ? 'Rotors up!' : mode === 'lift' ? 'Taking off' : inB ? (inB.name === 'Home' ? 'Home sweet home' : 'In the ' + inB.name.toLowerCase()) : 'On foot';
   }
   renderer.render(scene, camera);
 }
