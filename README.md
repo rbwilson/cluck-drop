@@ -26,6 +26,8 @@ On a phone or tablet, use the on-screen stick and the climb, descend and EGG but
 - Hit the yellow centre of a bullseye for 100 points. Hits in a row build a combo of up to ×5.
 - Clear all eight targets to start the next wave.
 - Tractors tow bonus targets worth double points. Aim ahead of them.
+- Some targets arrive in wooden crates: the first egg cracks the crate, the second scores. One crate in wave 1, rising to four.
+- The farmer's blue pickup laps the dirt road round the farm. It's faster than the tractors and worth triple points.
 - Wind pushes falling eggs and gets stronger each wave. The arrow under the radar shows which way it blows.
 - Golden eggs score triple.
 

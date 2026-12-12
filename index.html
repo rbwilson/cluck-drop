@@ -107,7 +107,7 @@ button:disabled{opacity:.6}
 <div id="menu">
   <h1 id="title" class="big ol">Cluck Drop<span>egg bombs away</span></h1>
   <div class="card">
-    <p>Drop egg bombs on every bullseye. Hit the middle and keep hitting for a combo. Tractors tow bonus targets worth double, and wind pushes your eggs. Land at the farm to walk around your coop and barn.</p>
+    <p>Drop egg bombs on every bullseye. Hit the middle and keep hitting for a combo. Tractors tow bonus targets worth double, and the farmer's pickup is worth triple. Crated targets take two eggs: crack the crate, then hit the bullseye. Wind pushes your eggs. Land at the farm to walk around your coop and barn.</p>
     <div class="keys">
       <span><kbd>↑</kbd> <kbd>↓</kbd></span><span>Fly forward / back</span>
       <span><kbd>←</kbd> <kbd>→</kbd></span><span>Turn left / right</span>
@@ -219,7 +219,8 @@ const MESAS = [
 ];
 const LAKE = { x: -70, z: 45, r: 38 };
 const PATHS = [{ x: 60, z: -30, r: 36, dir: 1 }, { x: -20, z: -140, r: 35, dir: -1 }];
-const onPath = (x, z, pad) => PATHS.some(p => Math.abs(Math.hypot(x - p.x, z - p.z) - p.r) < pad);
+const ROAD = { x: 108, z: -115, r: 36, dir: -1 };  // dirt loop road round the farm the pickup drives
+const onPath = (x, z, pad) => PATHS.concat(ROAD).some(p => Math.abs(Math.hypot(x - p.x, z - p.z) - p.r) < pad);
 const FARM = { x: 100, z: -112, r: 30 };  // the chicken's home: coop, barn and landing pad
 function baseHeight(x, z) {
   let h = 4 * Math.sin(x * 0.021) * Math.cos(z * 0.018) + 2.5 * Math.sin((x + z) * 0.037) + 1.5 * Math.cos(x * 0.06 - z * 0.04);
@@ -273,6 +274,19 @@ function grassTexture() {
   // lake
   const w = mk(new THREE.CircleGeometry(LAKE.r + 16, 20), new THREE.MeshLambertMaterial({ color: 0x2f9df0, transparent: true, opacity: .85 }), LAKE.x, WATER_Y, LAKE.z);
   w.rotation.x = -Math.PI / 2;
+  // farm road: a dirt strip draped just above the ground
+  const N = 120, pts = [], idx = [];
+  for (let i = 0; i <= N; i++) {
+    const a = i / N * Math.PI * 2;
+    for (const rr of [ROAD.r - 2.3, ROAD.r + 2.3]) {
+      const x = ROAD.x + Math.cos(a) * rr, z = ROAD.z + Math.sin(a) * rr;
+      pts.push(x, height(x, z) + .3, z);
+    }
+    if (i < N) { const k = i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+  }
+  const rg = new THREE.BufferGeometry();
+  rg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); rg.setIndex(idx); rg.computeVertexNormals();
+  mk(rg, lam(0xb98a55, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
 }
 
 // ------------------------------------------------------------ scenery
@@ -546,6 +560,7 @@ function fallbackModel() {
 // ------------------------------------------------------------ targets
 const RINGS = [[4.5, 0xe8412c, 10], [3.4, 0xffffff, 25], [2.2, 0xe8412c, 50], [1.0, 0xffc21a, 100]];
 const targets = [];
+const crateM = flat(0xc8924e), crateM2 = flat(0xa8743a);
 const plinthM = flat(0x9a6a3a), ringMs = RINGS.map(r => lam(r[1])), beamM = new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: .28, depthWrite: false, fog: false });
 function makeTarget() {
   const g = new THREE.Group();
@@ -553,8 +568,27 @@ function makeTarget() {
   plinth.scale.y = 1;
   RINGS.forEach((r, i) => { const c = mk(new THREE.CircleGeometry(r[0], 18), ringMs[i], 0, 0, 0, g); c.rotation.x = -Math.PI / 2; c.userData.ring = i; });
   const beam = mk(new THREE.CylinderGeometry(.35, .35, 70, 6, 1, true), beamM, 0, 35, 0, g);
+  // shield: a slatted crate over the bullseye; the first egg cracks it, the second scores
+  const crate = new THREE.Group(); g.add(crate);
+  for (let k = 0; k < 4; k++) {
+    const side = new THREE.Group(); side.rotation.y = k * Math.PI / 2; crate.add(side);
+    for (let j = 0; j < 3; j++) mk(new THREE.BoxGeometry(6.4, .48, .3), j % 2 ? crateM2 : crateM, 0, .3 + j * .6, 3.05, side);
+    mk(new THREE.BoxGeometry(.5, CRATE_H, .5), crateM2, 3.0, CRATE_H / 2, 3.05, side);
+  }
+  for (let j = 0; j < 5; j++) mk(new THREE.BoxGeometry(6.6, .3, 1.24), j % 2 ? crateM2 : crateM, 0, CRATE_H, -2.6 + j * 1.3, crate);
+  mk(new THREE.BoxGeometry(.5, .32, 8.6), crateM2, 0, CRATE_H + .05, 0, crate).rotation.y = .78;
+  crate.visible = false;
   scene.add(g);
-  return { g, plinth, beam, active: false, top: 0, base: 0, pop: 0 };
+  return { g, plinth, beam, crate, shield: false, active: false, top: 0, base: 0, pop: 0 };
+}
+const CRATE_H = 1.8;
+const tTop = t => t.top + (t.shield ? CRATE_H : 0);  // where an egg lands on a target
+function shieldSome() {
+  // a few targets each wave arrive in crates: one at first, up to four
+  const n = Math.min(4, 1 + Math.floor(wave / 2));
+  targets.forEach(t => { t.shield = false; });
+  targets.filter(t => t.active).sort(() => Math.random() - .5).slice(0, n).forEach(t => { t.shield = true; });
+  targets.forEach(t => { t.crate.visible = t.shield; t.crate.position.y = t.top; });
 }
 function placeTarget(t) {
   for (let tries = 0; tries < 400; tries++) {
@@ -606,8 +640,34 @@ const tractors = PATHS.map(p => {
   const flag = mk(new THREE.BoxGeometry(.08, 4, .08), grey, 1.9, 3.2, -2.3, tl);
   mk(new THREE.BoxGeometry(.06, .9, 1.4), yel, 1.9, 4.6, -1.6, tl);
   scene.add(tr, tl);
-  return { p, a: rand(0, 6.3), tr, tl, wheels, disc, active: true, cool: 0, top: 0 };
+  return { p, a: rand(0, 6.3), tr, tl, wheels, disc, active: true, cool: 0, top: 0, speed: TR_SPEED, R: TR_R, mult: 2, trail: 8.6, discY: 1.5, name: 'Tractor' };
 });
+// the farmer's pickup: laps the farm road, faster than the tractors and worth triple
+{
+  const PK_R = 2.1;
+  const tl = new THREE.Group(); tl.rotation.order = 'YXZ';
+  const body = new THREE.Group(); body.position.z = 1.6; tl.add(body);  // origin = centre of the bed's bullseye
+  const blue = flat(0x2e6fc9), blk = flat(0x26262a), grey = flat(0xc9ccd2), glass = flat(0x9fe2ff);
+  const wheels = [];
+  for (const [x, z] of [[1.25, 1.6], [-1.25, 1.6], [1.25, -2.1], [-1.25, -2.1]]) {
+    const g = new THREE.Group(); g.position.set(x, .62, z); body.add(g);
+    mk(new THREE.CylinderGeometry(.62, .62, .45, 10), blk, 0, 0, 0, g).rotation.z = Math.PI / 2;
+    mk(new THREE.CylinderGeometry(.3, .3, .5, 6), grey, 0, 0, 0, g).rotation.z = Math.PI / 2;
+    wheels.push({ g, r: .62 });
+  }
+  mk(new THREE.BoxGeometry(2.4, .9, 2.2), blue, 0, 1.2, 2.3, body);     // hood
+  mk(new THREE.BoxGeometry(2.4, 1.1, 1.8), blue, 0, 1.3, .5, body);     // cab base
+  mk(new THREE.BoxGeometry(2.2, .95, 1.5), glass, 0, 2.3, .45, body);   // cab glass
+  mk(new THREE.BoxGeometry(2.4, .2, 1.7), blue, 0, 2.85, .45, body);    // cab roof
+  mk(new THREE.BoxGeometry(2.5, .35, .25), grey, 0, .95, 3.45, body);   // bumper
+  mk(new THREE.BoxGeometry(2.4, .3, 3.4), blue, 0, .95, -1.6, body);    // bed floor
+  for (const s of [1, -1]) mk(new THREE.BoxGeometry(.2, .8, 3.4), blue, s * 1.1, 1.4, -1.6, body);  // bed sides
+  mk(new THREE.BoxGeometry(2.4, .8, .2), blue, 0, 1.4, -3.3, body);     // tailgate
+  const disc = new THREE.Group(); disc.position.y = 1.85; tl.add(disc);
+  RINGS.forEach((r, i) => { const c = mk(new THREE.CircleGeometry(r[0] * PK_R / 4.5, 18), ringMs[i], 0, i * .02, 0, disc); c.rotation.x = -Math.PI / 2; });
+  scene.add(tl);
+  tractors.push({ p: ROAD, a: rand(0, 6.3), tr: null, tl, wheels, disc, active: true, cool: 0, top: 0, speed: 13, R: PK_R, mult: 3, trail: 0, discY: 1.88, name: 'Pickup' });
+}
 function placeOnPath(g, p, a) {
   const x = p.x + Math.cos(a) * p.r, z = p.z + Math.sin(a) * p.r;
   const dx = -Math.sin(a) * p.dir, dz = Math.cos(a) * p.dir;
@@ -617,11 +677,11 @@ function placeOnPath(g, p, a) {
 }
 function stepTractors(h) {
   for (const t of tractors) {
-    t.a += t.p.dir * TR_SPEED / t.p.r * h;
-    placeOnPath(t.tr, t.p, t.a);
-    placeOnPath(t.tl, t.p, t.a - t.p.dir * 8.6 / t.p.r);
-    t.top = t.tl.position.y + 1.5;
-    for (const w of t.wheels) w.g.rotation.x += TR_SPEED / w.r * h;
+    t.a += t.p.dir * t.speed / t.p.r * h;
+    if (t.tr) placeOnPath(t.tr, t.p, t.a);
+    placeOnPath(t.tl, t.p, t.a - t.p.dir * t.trail / t.p.r);
+    t.top = t.tl.position.y + t.discY;
+    for (const w of t.wheels) w.g.rotation.x += t.speed / w.r * h;
     if (!t.active && (t.cool -= h) <= 0) { t.active = true; t.disc.visible = true; t.disc.scale.set(1, 1, 1); }
   }
 }
@@ -641,7 +701,7 @@ const freeSpot = (x, z, r = 1.5) => !isWater(x, z) && Math.hypot(x, z) < 205 &&
   !posts.some(c => Math.hypot(x - c.x, z - c.z) < c.r + r);
 const turnTo = (cur, want, k) => cur + (Math.atan2(Math.sin(want - cur), Math.cos(want - cur))) * k;
 
-// ---- scarecrows: bonus targets that turn to watch you when you fly low
+// ---- scarecrows: they turn to watch you when you fly low
 const scarecrows = [];
 {
   const plaid = [flat(0xc0392b), flat(0x2e86c1), flat(0x7d5ba6)], denim = flat(0x3b5ba8), burlap = flat(0xd9b77e);
@@ -906,6 +966,7 @@ function addSplat(p, parent = scene) {
   if (splats.length > 50) { const o = splats.shift(); o.parent && o.parent.remove(o); }
 }
 const bits = [];
+const plankG = new THREE.BoxGeometry(1.6, .3, .45);
 const bitG = new THREE.TetrahedronGeometry(.28), bitMs = [flat(0xfffaf0), flat(0xffb000), flat(0xffe066)];
 const flashG = new THREE.RingGeometry(.6, 1, 16); flashG.rotateX(-Math.PI / 2);
 const flashes = [];
@@ -957,6 +1018,7 @@ function boom(vol = .35) {
   s.connect(f); f.connect(g); g.connect(master); s.start();
   tone(160, 50, .25, 'sine', .25);
 }
+const thunk = () => { tone(220, 90, .12, 'square', .12); tone(140, 70, .18, 'triangle', .14, .05); };
 const ding = big => { tone(660, 660, .12, 'triangle', .14); tone(990, 990, .16, 'triangle', .14, .08); if (big) tone(1320, 1320, .25, 'triangle', .14, .16); };
 
 // ------------------------------------------------------------ state
@@ -1060,12 +1122,13 @@ function stepEggs(h) {
     for (const t of targets) {
       if (!t.active) continue;
       const d = Math.hypot(p.x - t.g.position.x, p.z - t.g.position.z);
-      if (d < RINGS[0][0] && py > t.top && p.y <= t.top) { p.y = t.top; hitTarget(t, d, e); landed = true; break; }
+      const top = tTop(t);
+      if (d < RINGS[0][0] && py > top && p.y <= top) { p.y = top; if (t.shield) crack(t, e); else hitTarget(t, d, e); landed = true; break; }
     }
     if (!landed) for (const t of tractors) {
       if (!t.active) continue;
       const d = Math.hypot(p.x - t.tl.position.x, p.z - t.tl.position.z);
-      if (d < TR_R && py > t.top && p.y <= t.top) { p.y = t.top; hitTractor(t, d, e); landed = true; break; }
+      if (d < t.R && py > t.top && p.y <= t.top) { p.y = t.top; hitTractor(t, d, e); landed = true; break; }
     }
     if (!landed && eggHitsCritter(e)) landed = true;
     if (!landed) {
@@ -1101,19 +1164,33 @@ function miss(e, water) {
   combo = 1; shake = Math.max(shake, .15);
   updateHud();
 }
+function crack(t, e) {
+  // first egg on a crate: it bursts into planks and the bullseye is open for the next egg
+  t.shield = false; t.crate.visible = false;
+  const p = V(t.g.position.x, t.top + 1, t.g.position.z);
+  for (let i = 0; i < 14; i++) {
+    const m = mk(plankG, i % 2 ? crateM : crateM2, p.x + rand(-2.5, 2.5), p.y + rand(0, 1), p.z + rand(-2.5, 2.5));
+    m.rotation.set(rand(0, 3), rand(0, 3), 0);
+    bits.push({ m, v: V(rand(-9, 9), rand(7, 15), rand(-9, 9)), life: rand(.9, 1.4), spin: V(rand(-9, 9), rand(-9, 9), 0) });
+  }
+  burst(e.m.position, 8, e.golden);
+  boom(.35); thunk(); shake = Math.max(shake, .3);
+  pop(e.m.position, 'Crack! Again!', 'small');
+  updateHud();
+}
 function hitTractor(t, d, e) {
-  const s = d / (TR_R / 4.5);
+  const s = d / (t.R / 4.5);
   let ring = 0;
   for (let k = RINGS.length - 1; k >= 0; k--) if (s <= RINGS[k][0]) { ring = k; break; }
-  const bull = ring === 3, pts = Math.round(RINGS[ring][2] * 2 * combo * (e.golden ? 3 : 1));
+  const bull = ring === 3, pts = Math.round(RINGS[ring][2] * t.mult * combo * (e.golden ? 3 : 1));
   score += pts;
-  pop(e.m.position, (bull ? 'Tractor bullseye! ' : 'Tractor! ') + '+' + pts, bull ? 'bull' : '');
+  pop(e.m.position, t.name + (bull ? ' bullseye! ' : '! ') + '+' + pts, bull ? 'bull' : '');
   combo = Math.min(5, combo + .5);
   burst(e.m.position, bull ? 26 : 18, e.golden);
   boom(.4); ding(true); shake = .5;
   t.tl.updateMatrixWorld();
-  addSplat(t.tl.worldToLocal(e.m.position.clone()).setY(1.45), t.tl);
-  t.active = false; t.cool = 6;
+  addSplat(t.tl.worldToLocal(e.m.position.clone()).setY(t.discY - .05), t.tl);
+  t.active = false; t.cool = t.mult > 2 ? 8 : 6;
   t.disc.visible = false;
   updateHud();
 }
@@ -1124,6 +1201,7 @@ function nextWave() {
   banner('Wave ' + wave);
   ding(true);
   targets.forEach(t => placeTarget(t));
+  shieldSome();
   updateHud();
 }
 
@@ -1245,8 +1323,8 @@ function predict() {
     p.addScaledVector(v, dt);
     if (i % 2 === 0 && n < DOTS) { arr[n * 3] = p.x; arr[n * 3 + 1] = p.y; arr[n * 3 + 2] = p.z; n++; }
     let stop = false;
-    for (const t of targets) if (t.active && py > t.top && p.y <= t.top && Math.hypot(p.x - t.g.position.x, p.z - t.g.position.z) < RINGS[0][0]) { p.y = t.top; stop = hitPad = true; break; }
-    if (!stop) for (const t of tractors) if (t.active && py > t.top && p.y <= t.top && Math.hypot(p.x - t.tl.position.x, p.z - t.tl.position.z) < TR_R) { p.y = t.top; stop = hitPad = true; break; }
+    for (const t of targets) if (t.active && py > tTop(t) && p.y <= tTop(t) && Math.hypot(p.x - t.g.position.x, p.z - t.g.position.z) < RINGS[0][0]) { p.y = tTop(t); stop = hitPad = true; break; }
+    if (!stop) for (const t of tractors) if (t.active && py > t.top && p.y <= t.top && Math.hypot(p.x - t.tl.position.x, p.z - t.tl.position.z) < t.R) { p.y = t.top; stop = hitPad = true; break; }
     const gy = Math.max(height(p.x, p.z), WATER_Y, roofY(p.x, p.z));
     if (!stop && p.y <= gy) { p.y = gy; stop = true; }
     if (stop) break;
@@ -1272,7 +1350,7 @@ function drawRadar() {
     let sx = (dx * R.x + dz * R.z) * sc, sy = -(dx * F.x + dz * F.z) * sc;
     const l = Math.hypot(sx, sy), m = c - 16;
     if (l > m) { sx *= m / l; sy *= m / l; }
-    rc.fillStyle = '#ff4b3a'; rc.strokeStyle = '#fff'; rc.lineWidth = 4;
+    rc.fillStyle = t.shield ? '#c8924e' : '#ff4b3a'; rc.strokeStyle = '#fff'; rc.lineWidth = 4;
     rc.beginPath(); rc.arc(c + sx, c + sy, 11, 0, 7); rc.fill(); rc.stroke();
   }
   for (const t of tractors) {
@@ -1281,7 +1359,7 @@ function drawRadar() {
     let sx = (dx * R.x + dz * R.z) * sc, sy = -(dx * F.x + dz * F.z) * sc;
     const l = Math.hypot(sx, sy), m = c - 16;
     if (l > m) { sx *= m / l; sy *= m / l; }
-    rc.fillStyle = '#ffc21a'; rc.strokeStyle = '#24160c'; rc.lineWidth = 4;
+    rc.fillStyle = t.mult > 2 ? '#4f9bff' : '#ffc21a'; rc.strokeStyle = '#24160c'; rc.lineWidth = 4;
     rc.fillRect(c + sx - 10, c + sy - 10, 20, 20); rc.strokeRect(c + sx - 10, c + sy - 10, 20, 20);
   }
   {
@@ -1436,7 +1514,7 @@ function toMenu() {
   $('menu').classList.remove('off');
   $('pops').textContent = '';
   eggs.forEach(e => scene.remove(e.m)); eggs.length = 0;
-  targets.forEach(t => { t.active = false; t.pop = 0; t.g.visible = false; });
+  targets.forEach(t => { t.active = false; t.pop = 0; t.g.visible = false; t.shield = false; t.crate.visible = false; });
   pos.set(0, height(0, 0) + 24, 0); vel.set(0, 0, 0);
   combo = 1;
   if (ac && ac.resume) ac.resume();
@@ -1463,6 +1541,7 @@ function start() {
   look.copy(pos);
   targets.forEach(t => { t.active = false; });
   targets.forEach(t => placeTarget(t));
+  shieldSome();
   state = 'play';
   resetMode();
   $('menu').classList.add('off');
