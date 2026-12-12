@@ -396,6 +396,8 @@ const WATER_Y = -3;
 // Aloha Island: a wavy coastline (it bulges out behind home, for a beach) and a volcano with a crater
 const COAST = a => 160 + 14 * Math.sin(3 * a + 1) + 9 * Math.cos(5 * a - .4) + 58 * Math.pow(Math.max(0, Math.cos(a + .84)), 3);
 const VOLCANO = ISLE ? { x: -55, z: 55, r: 62, h: 44 } : null;
+const LAVA = { y: -1e9, r: 11, tex: null, bubbles: [] };   // the pool in the volcano's crater (set up with the volcano)
+const inLava = (x, z) => ISLE && Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < LAVA.r && height(x, z) < LAVA.y + .3;
 function baseHeight(x, z) {
   let h = 4 * Math.sin(x * 0.021) * Math.cos(z * 0.018) + 2.5 * Math.sin((x + z) * 0.037) + 1.5 * Math.cos(x * 0.06 - z * 0.04);
   if (ISLE) {
@@ -424,13 +426,15 @@ const CAVE = SNOW ? { x0: FARM.x + 30, x1: FARM.x + 35, z0: FARM.z - 4.5, z1: FA
 const doors = [];  // {x,z,r, room, out} doorways that lead into an interior room
 let cage = null;   // the yeti's cell in the ice cave (Snowy Peaks)
 let room = null, warp = null;  // the interior the chicken is in (null outdoors); a fade between the two
-const groundH = (x, z) => room ? room.y : Math.max(height(x, z), WATER_Y);
+let whale = null;              // Aloha Island's humpback, whose back the chicken can ride (see whaleTop)
+const groundH = (x, z) => room ? room.y : Math.max(height(x, z), WATER_Y, whaleTop(x, z));
 // how far the chicken sinks in: it wades in the shallows and floats low in deep water, bobbing on the ripples
-const floatDepth = (x, z) => room || SNOW ? 0 : smooth(WATER_Y + .1, WATER_Y - .9, height(x, z));
+const floatDepth = (x, z) => room || SNOW || whaleTop(x, z) > -1e8 ? 0 : smooth(WATER_Y + .1, WATER_Y - .9, height(x, z));
 // in water: stand on the bottom while the feet reach it, otherwise float with the waterline at the belly
-const swimK = (x, z) => room || SNOW ? 0 : smooth(foot() * .75, foot() * 1.15, WATER_Y - height(x, z));
+const swimK = (x, z) => room || SNOW || whaleTop(x, z) > -1e8 ? 0 : smooth(foot() * .75, foot() * 1.15, WATER_Y - height(x, z));
 const standY = (x, z) => {
-  if (room || SNOW || height(x, z) > WATER_Y) return groundH(x, z) + foot();
+  if (inLava(x, z)) return LAVA.y + foot() * .3;
+  if (room || SNOW || height(x, z) > WATER_Y || whaleTop(x, z) > -1e8) return groundH(x, z) + foot();
   return Math.max(height(x, z) + foot(), WATER_Y + foot() * .12 + .07 * Math.sin(clock * 2.3));
 };
 let waterTex = null;
@@ -558,7 +562,7 @@ const palmGeos = ISLE ? [0, .8, 1.6, 2.4].map(lean => {
 const palmM = flat(0xffffff, { vertexColors: true });
 for (let i = 0, n = 0; i < 900 && n < (ISLE ? 80 : 170); i++) {
   const x = rand(-220, 220), z = rand(-220, 220), y = height(x, z);
-  if (Math.hypot(x, z) < 22 || Math.hypot(x - FARM.x, z - FARM.z) < FARM.r + 8 || y < WATER_Y + 1.5 || steep(x, z) || onPath(x, z, 7) || nearGondola(x, z, 6)) continue;
+  if (Math.hypot(x, z) < 22 || Math.hypot(x - FARM.x, z - FARM.z) < FARM.r + 8 || (ISLE && Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < VOLCANO.r * .35) || y < WATER_Y + 1.5 || steep(x, z) || onPath(x, z, 7) || nearGondola(x, z, 6)) continue;
   n++;
   if (ISLE && Math.random() < .7) {  // palm trees
     const palm = mk(palmGeos[n % 4], palmM, x, y - .3, z); palm.rotation.y = rand(0, 6.3); palm.scale.setScalar(rand(.9, 1.3));
@@ -607,8 +611,18 @@ if (!SNOW && !ISLE) {
 const puffs = [];
 if (ISLE) {
   const V = VOLCANO, cy = height(V.x, V.z);
-  mk(new THREE.CircleGeometry(V.r * .1, 14), new THREE.MeshBasicMaterial({ color: 0xff5a14 }), V.x, cy + .6, V.z).rotation.x = -Math.PI / 2;
-  mk(new THREE.RingGeometry(V.r * .1, V.r * .14, 14), new THREE.MeshBasicMaterial({ color: 0xffb02a, transparent: true, opacity: .8 }), V.x, cy + .7, V.z).rotation.x = -Math.PI / 2;
+  // a pool of molten lava filling the crater floor: a churning texture, bubbles that swell and pop, and an orange glow
+  let ly = 0; for (let k = 0; k < 8; k++) ly += height(V.x + Math.cos(k * .785) * 7.8, V.z + Math.sin(k * .785) * 7.8) / 8;
+  LAVA.y = ly - .2;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  x.fillStyle = '#ff4a0c'; x.fillRect(0, 0, 64, 64);
+  for (let k = 0; k < 40; k++) { x.fillStyle = ['#ffb21e', '#ff7a14', '#c8260a', '#ffe066'][k % 4]; x.beginPath(); x.arc(rand(0, 64), rand(0, 64), rand(2, 7), 0, 7); x.fill(); }
+  const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 3); tex.magFilter = THREE.NearestFilter;
+  LAVA.tex = tex;
+  mk(new THREE.CircleGeometry(LAVA.r, 24), new THREE.MeshBasicMaterial({ map: tex }), V.x, LAVA.y, V.z).rotation.x = -Math.PI / 2;
+  const glow = new THREE.PointLight(0xff6a1a, 2.2, 34); glow.position.set(V.x, LAVA.y + 3, V.z); scene.add(glow);
+  const bubM = new THREE.MeshBasicMaterial({ color: 0xffc23a });
+  LAVA.bubbles = Array.from({ length: 7 }, () => ({ m: mk(new THREE.SphereGeometry(.6, 8, 5, 0, 7, 0, 1.6), bubM, V.x, LAVA.y, V.z), t: rand(0, 2) }));
   const pg = new THREE.IcosahedronGeometry(1, 0);
   for (let i = 0; i < 12; i++) {
     const m = mk(pg, flat(0x9a9590, { transparent: true, opacity: .55, depthWrite: false }), V.x, cy, V.z);
@@ -618,6 +632,12 @@ if (ISLE) {
 }
 function stepPuffs(h) {
   if (!puffs.length) return;
+  LAVA.tex.offset.x += h * .03; LAVA.tex.offset.y = Math.sin(clock * .3) * .1;
+  for (const b of LAVA.bubbles) {
+    b.t -= h;
+    if (b.t <= 0) { b.t = rand(.8, 2.2); const a = rand(0, 6.3), r = rand(0, LAVA.r * .6); b.m.position.set(VOLCANO.x + Math.cos(a) * r, LAVA.y, VOLCANO.z + Math.sin(a) * r); }
+    const k = 1 - b.t / 2.2; b.m.scale.setScalar(.2 + k * 1.3); b.m.visible = b.t > .1;
+  }
   const V = VOLCANO, cy = height(V.x, V.z);
   for (const p of puffs) {
     p.t = (p.t + h) % 9;
@@ -2186,6 +2206,136 @@ function seaBody(g, shark) {
   }
   return { tail, jaw, eyes, brows };
 }
+// ---- Aloha Island's humpback whale: a slow lap of the open sea beyond the canoes, its broad back just out of the water.
+// Land on it and it carries the chicken along (no sharks up there); every so often it blows a spout.
+const WHALE_SECS = [[12, .35, .3, .05], [11, 1.7, 1.1, 0], [9, 2.7, 1.75, .05], [6, 3.2, 2.2, 0], [3, 3.3, 2.3, 0], [0, 3, 2.1, .1], [-3, 2.4, 1.75, .2], [-6, 1.5, 1.15, .3], [-8.5, .8, .62, .35], [-10, .55, .45, .35]];
+function whaleSec(z) {   // the whale's cross-section at body position z: [half width, half height, centre height]
+  for (let i = 0; i < WHALE_SECS.length - 1; i++) {
+    const A = WHALE_SECS[i], B = WHALE_SECS[i + 1];
+    if (z > A[0] || z < B[0]) continue;
+    const k = (A[0] - z) / (A[0] - B[0]);
+    return [A[1] + (B[1] - A[1]) * k, A[2] + (B[2] - A[2]) * k, A[3] + (B[3] - A[3]) * k];
+  }
+  return null;
+}
+function whaleTop(x, z) {
+  if (!whale || room) return -1e9;
+  const W = whale.g.position, dx = x - W.x, dz = z - W.z;
+  if (dx * dx + dz * dz > 170) return -1e9;
+  const sy = Math.sin(whale.g.rotation.y), cy = Math.cos(whale.g.rotation.y);
+  const lz = dx * sy + dz * cy, lx = dx * cy - dz * sy;
+  const sec = whaleSec(lz);
+  if (!sec) return -1e9;
+  const [rx, ry, c] = sec, u = lx / (rx * .9);
+  if (Math.abs(u) >= 1) return -1e9;
+  const top = W.y + c + ry * Math.sqrt(1 - u * u);
+  return top > WATER_Y + .15 ? top : -1e9;
+}
+if (ISLE) {
+  const g = new THREE.Group(); scene.add(g);
+  const goof = { eyes: [], brows: [] };
+  const skin = flat(0xffffff, { vertexColors: true, side: THREE.DoubleSide }), dark = flat(0x2b3440), pale = flat(0xdfe5ea, { side: THREE.DoubleSide });
+  mk(loft(WHALE_SECS, 14, 0x2b3440, 0xdfe5ea), skin, 0, 0, 0, g);
+  // the knobbly head, blowhole, eyes and the long mouth line
+  for (let k = 0; k < 14; k++) mk(new THREE.SphereGeometry(.16, 6, 4), dark, rand(-.7, .7), 1.4 + rand(-.1, .1), 10.6 - k * .18, g);
+  mk(B3(.5, .12, .3), flat(0x14181e), 0, 2.2, 6.4, g);
+  for (const sd of [1, -1]) {
+    mk(B3(.1, .22, .3), flat(0x0c0e12), sd * 2.45, -.25, 8.6, g);
+    // a big dopey grin that curls up at the corners, rosy cheeks, and huge googly eyes with happy raised brows
+    // the grin runs along the skin from the snout and curls up towards the eye
+    const onSkin = (z, a, out = 1.03) => { const [rx, ry, c] = whaleSec(z); return V(sd * rx * Math.cos(a) * out, c + ry * Math.sin(a), z); };
+    const smile = [11.4, 10.6, 9.7, 8.8, 8.1, 7.6].map((z, i) => onSkin(z, [.95, .82, .76, .8, .95, 1.18][i]));
+    mk(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(smile), 20, .1, 5), flat(0x14181e), 0, 0, 0, g);
+    const ck = onSkin(8.3, .62, 1.0), cheek = mk(new THREE.SphereGeometry(.5, 8, 6), flat(0xff6f9a), ck.x, ck.y, ck.z, g); cheek.scale.set(.3, .6, .9);
+    const eye = new THREE.Group(); eye.position.set(sd * 1.45, 2.05, 7.6); g.add(eye);
+    mk(new THREE.SphereGeometry(.62, 12, 9), flat(0xffffff), 0, 0, 0, eye);
+    const pupil = new THREE.Group(); eye.add(pupil);
+    mk(new THREE.SphereGeometry(.3, 10, 7), flat(0x111111), 0, 0, .45, pupil).scale.z = .5;
+    mk(new THREE.SphereGeometry(.08, 6, 4), flat(0xffffff), .1, .1, .6, pupil);   // a twinkle
+    const brow = mk(B3(.7, .12, .14), dark, sd * 1.45, 2.95, 7.6, g); brow.rotation.z = sd * -.3;
+    goof.eyes.push({ eye, pupil, sd }); goof.brows.push(brow);
+    // the humpback's long white flippers, knobbled along the leading edge
+    const fl = new THREE.Group(); fl.position.set(sd * 2.9, -1, 6); fl.rotation.set(-.15, sd * .55, sd * -.28); g.add(fl);
+    const f = mk(fin([[0, .8], [0, -.8], [6.8, -.2], [7.2, .2], [6.6, .5]], .22).rotateX(Math.PI / 2), pale, 0, 0, 0, fl); f.scale.x = sd;
+    for (let k = 0; k < 6; k++) mk(new THREE.SphereGeometry(.17, 5, 4), pale, sd * (.7 + k * 1.05), 0, .75 - k * .1, fl);
+  }
+  // pleats down the throat
+  for (let k = -3; k <= 3; k++) mk(B3(.06, .06, 5.5), flat(0x9aa4ac), k * .38, -2.05 + Math.abs(k) * .08, 7.5, g);
+  mk(fin([[.6, 0], [-.9, 0], [-1, .7], [-.4, .5]], .3).rotateY(-Math.PI / 2), dark, 0, 1.9, -4.5, g);   // the little dorsal hump
+  const tail = new THREE.Group(); tail.position.z = -10; tail.position.y = .35; g.add(tail);
+  mk(loft([[.2, .55, .45, 0], [-1.6, .3, .26, 0], [-2.2, .2, .18, 0]], 10, 0x2b3440, 0xdfe5ea), skin, 0, 0, 0, tail);
+  const finDark = flat(0x2b3440, { side: THREE.DoubleSide });
+  for (const sd of [1, -1]) {   // broad flukes, pale underneath, with a notch in the middle
+    const fk = mk(fin([[0, -1.9], [2.2, -3.4], [4.3, -3.2], [3.6, -2.6], [.4, -1.6]], .18).rotateX(Math.PI / 2), finDark, 0, 0, 0, tail); fk.scale.x = sd;
+    const under = mk(fin([[0, -1.9], [2.2, -3.4], [4.3, -3.2], [3.6, -2.6], [.4, -1.6]], .02).rotateX(Math.PI / 2), pale, 0, -.11, 0, tail); under.scale.x = sd;
+  }
+  // a spout: a column of white spray that rises and drifts
+  const sprayM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .8, depthWrite: false });
+  const spray = Array.from({ length: 26 }, () => { const m = mk(new THREE.IcosahedronGeometry(.35, 0), sprayM, 0, -99, 0); m.visible = false; return { m, v: V(0, 0, 0), life: 0 }; });
+  const fishM = flat(0xff8a2a), flyer = new THREE.Group(); scene.add(flyer); flyer.visible = false;   // the odd fish that gets blown out with the spout
+  mk(new THREE.IcosahedronGeometry(.45, 0), fishM, 0, 0, 0, flyer).scale.set(.6, .8, 1.2); mk(new THREE.ConeGeometry(.35, .5, 4).rotateX(-Math.PI / 2), fishM, 0, 0, -.7, flyer);
+  whale = { g, tail, spray, goof, flyer, fv: V(0, 0, 0), a: rand(0, 6.3), R: 272, w: -3.2 / 272, spoutT: 3, aboard: false, wig: 0, chatT: 2, blinkT: 3, bt: 0 };
+  const placeWhale = () => { whale.g.position.set(Math.cos(whale.a) * whale.R, WATER_Y - .95 + .12 * Math.sin(whale.bt * .9), Math.sin(whale.a) * whale.R); whale.g.rotation.y = Math.atan2(-Math.sin(whale.a) * Math.sign(whale.w), Math.cos(whale.a) * Math.sign(whale.w)); };
+  whale.place = placeWhale; placeWhale();
+}
+function song() {   // a goofy whale song: a low, wobbly hoo-hooo
+  if (Math.hypot(whale.g.position.x - pos.x, whale.g.position.z - pos.z) > 70) return;
+  tone(140, 210, .5, 'sine', .14); tone(210, 160, .6, 'sine', .12, .5); tone(170, 250, .7, 'triangle', .08, 1.05);
+}
+function spout() {
+  const W = whale.g, top = W.localToWorld(V(0, 2.3, 6.4));
+  for (const s of whale.spray) { s.m.visible = true; s.m.position.copy(top); s.v.set(rand(-.9, .9), rand(9, 15), rand(-.9, .9)); s.life = rand(.9, 1.5); s.m.scale.setScalar(rand(.6, 1.3)); }
+  if (Math.hypot(top.x - pos.x, top.z - pos.z) < 60) { tone(900, 200, .9, 'sawtooth', .05); tone(400, 120, 1, 'sine', .08); }
+  if (Math.random() < .35 && Math.hypot(top.x - pos.x, top.z - pos.z) < 70) {   // whoops, swallowed a fish
+    whale.flyer.visible = true; whale.flyer.position.copy(top); whale.fv.set(rand(-4, 4), 16, rand(-4, 4));
+    setTimeout(() => { const at = whale.flyer.position.clone(); pop(at, ['Oops! Sorry, Kevin!', 'Bless me!', 'Hic!'][Math.floor(rand(0, 3))], 'small'); }, 350);
+  }
+}
+function stepWhale(h) {
+  if (!whale) return;
+  const W = whale.g, P = W.position;
+  // is the chicken riding? note where it sits on the whale's back before the whale moves
+  const riding = state !== 'menu' && onFoot() && !room && whaleTop(pos.x, pos.z) > -1e8;
+  let lx = 0, lz = 0;
+  if (riding) { const sy = Math.sin(W.rotation.y), cy = Math.cos(W.rotation.y), dx = pos.x - P.x, dz = pos.z - P.z; lz = dx * sy + dz * cy; lx = dx * cy - dz * sy; }
+  const yaw0 = W.rotation.y;
+  whale.a += whale.w * h; whale.bt += h; whale.place();
+  whale.tail.rotation.x = Math.sin(clock * 1.1) * .22;
+  if (riding) {
+    const sy = Math.sin(W.rotation.y), cy = Math.cos(W.rotation.y);
+    pos.x = P.x + lx * cy + lz * sy; pos.z = P.z - lx * sy + lz * cy;
+    heading += W.rotation.y - yaw0;
+    if (mode === 'walk') pos.y = standY(pos.x, pos.z);
+    if (!whale.aboard && mode === 'stow') { whale.aboard = true; whale.wig = 1.6; whale.chatT = 2.2; pop(pos, 'Whale ride!', 'bull'); song(); whale.spoutT = Math.min(whale.spoutT, 1.2); }
+    if (whale.aboard && (whale.chatT -= h) <= 0) {   // it chats away to its passenger
+      whale.chatT = rand(4, 6.5); song();
+      const at = W.localToWorld(V(0, 3.5, 9));
+      pop(at, ['Hop on, little buddy!', 'Wheee!', 'Best. Day. Ever!', "You're my best friend!", 'Next stop: nowhere!', 'I love you, tiny bird!', 'La la laaa!'][Math.floor(rand(0, 7))], 'small');
+    }
+  } else whale.aboard = false;
+  // goofy: a happy wiggle, googly pupils that jiggle (and watch the chicken when it's close), the odd slow blink, bouncing brows
+  whale.wig = Math.max(0, whale.wig - h);
+  W.rotation.z = Math.sin(clock * 7) * .12 * Math.min(1, whale.wig) + Math.sin(clock * .7) * .03;
+  const near = Math.hypot(pos.x - P.x, pos.z - P.z) < 50;
+  whale.blinkT -= h;
+  for (const e of whale.goof.eyes) {
+    if (near) e.eye.lookAt(pos.x, pos.y, pos.z); else e.eye.rotation.set(0, e.sd * .5, 0);
+    e.pupil.position.set(Math.sin(clock * 13 + e.sd) * .06, Math.cos(clock * 11 + e.sd * 2) * .06, 0);
+    e.eye.scale.y = whale.blinkT < .15 ? .15 : 1;
+  }
+  if (whale.blinkT < 0) whale.blinkT = rand(2.5, 5);
+  whale.goof.brows.forEach((b, i) => b.position.y = 2.95 + Math.max(0, Math.sin(clock * 3 + i)) * .15 + (whale.aboard ? .1 : 0));
+  if (whale.flyer.visible) {
+    const F = whale.flyer; whale.fv.y -= 22 * h; F.position.addScaledVector(whale.fv, h); F.rotation.x += h * 12; F.rotation.y += h * 7;
+    if (F.position.y < WATER_Y) { F.visible = false; ripple(F.position.x, F.position.z, 1); }
+  }
+  if ((whale.spoutT -= h) <= 0) { whale.spoutT = rand(6, 10); spout(); }
+  for (const s of whale.spray) if (s.life > 0) {
+    s.life -= h; s.v.y -= 14 * h; s.m.position.addScaledVector(s.v, h); s.m.scale.multiplyScalar(1 + h * .6);
+    if (s.life <= 0 || s.m.position.y < WATER_Y) { s.life = 0; s.m.visible = false; }
+  }
+  if (Math.random() < h * 1.5) ripple(P.x + rand(-3, 3), P.z + rand(-3, 3), 2.5);
+}
 // ---- the lake: fish swimming under the see-through water, and ripples where the chicken paddles
 const fishes = [], ripples = [];
 let rippleT = 0, jumpT = 3;
@@ -2382,8 +2532,9 @@ function releaseShark() {
   for (const e of f.eyes) e.rotation.set(0, 0, 0);
   hunter = null; chomp = null;
 }
-function gameOver() {
+function gameOver(title = 'Chomp!', why = 'A shark ate your chicken. Then it burped.') {
   state = 'over'; saveBest();
+  $('overTitle').textContent = title; $('overWhy').textContent = why;
   $('overInfo').innerHTML = `<span>Score<b>${score.toLocaleString()}</b></span><span>Wave<b>${wave}</b></span>`;
   $('over').classList.add('on'); $('touch').classList.remove('on');
   $('again').focus();
@@ -2398,7 +2549,29 @@ function eggInLake(p) {
     else o.f.boost = 1.6;
   });
 }
-function stepCritters(h) { stepScarecrows(h); stepFoxes(h); stepPeople(h); stepYeti(h); stepLake(h); stepPuffs(h); }
+// walking or landing in the lava: a hop of panic, a puff of smoke, and it's over
+let roast = null;
+function stepRoast(h) {
+  if (!ISLE) return;
+  if (!roast) {
+    if (state === 'play' && onFoot() && !room && inLava(pos.x, pos.z)) {
+      roast = { t: 0 }; state = 'chomp'; updateModeUi();
+      pop(pos, 'HOT HOT HOT!', 'bull'); tone(900, 1400, .35, 'square', .1); tone(1200, 1800, .3, 'square', .08, .35);
+    }
+    return;
+  }
+  roast.t += h;
+  const t = roast.t;
+  if (t < .9) { pos.y = LAVA.y + foot() * .3 + Math.abs(Math.sin(t * 10)) * 1.4; heading += h * 14; if (Math.random() < h * 30) burst(pos, 1, false); }
+  else if (!roast.done) {
+    roast.done = true; rig.visible = false;
+    burst(pos, 20, false); boom(.5); shake = Math.max(shake, .5);
+    for (let i = 0; i < 4; i++) puffs[i] && (puffs[i].t = i * .15);
+    pop(pos, 'Extra crispy!', 'bull'); tone(400, 60, .7, 'sawtooth', .12);
+  }
+  if (t > 2.4 && state === 'chomp') gameOver('Roasted!', 'Your chicken fell in the lava.');
+}
+function stepCritters(h) { stepScarecrows(h); stepFoxes(h); stepPeople(h); stepYeti(h); stepLake(h); stepPuffs(h); stepWhale(h); stepRoast(h); }
 
 // an egg reaching a scarecrow, fox or person: they react, but the score doesn't change
 function eggHitsCritter(e) {
@@ -2537,7 +2710,7 @@ const ding = big => { tone(660, 660, .12, 'triangle', .14); tone(990, 990, .16, 
 // ------------------------------------------------------------ state
 const pos = V(0, 18, -120), vel = V(), F = V(0, 0, 1), R = V(-1, 0, 0);
 let heading = 0, pitch = 0, roll = 0, state = 'loading', score = 0, combo = 1, wave = 1, cooldown = 0, nextGolden = false, shake = 0, clock = 0;
-const MIN_CLEAR = 6, MAX_ALT = 70, BOUND = ISLE ? 262 : 210;
+const MIN_CLEAR = 6, MAX_ALT = 70, BOUND = ISLE ? 292 : 210;   // the island's edge reaches out past the canoes to the whale's lap
 // mode: fly, land (auto descent), stow (folding the copter), walk, unstow, lift (climbing away)
 let mode = 'fly', modeT = 0, walkSpd = 0, gait = 0, flapT = 0;
 const ROOM_SCALE = .6;   // the chicken is drawn smaller indoors, in proportion to the furniture
@@ -2685,6 +2858,8 @@ function stepEggs(h) {
       if (d < t.R && py > t.top && p.y <= t.top) { p.y = t.top; hitTractor(t, d, e); landed = true; break; }
     }
     if (!landed && eggHitsCritter(e)) landed = true;
+    if (!landed && inLava(p.x, p.z) && p.y <= LAVA.y) { p.y = LAVA.y; burst(p, 6, false); pop(p, 'Sizzle!', 'small'); tone(1800, 300, .5, 'sawtooth', .04); combo = 1; updateHud(); landed = true; }
+    if (!landed && whale && p.y <= whaleTop(p.x, p.z)) { burst(p, 8, e.golden); pop(p, ['Hee hee, that tickles!', 'Hey, quit it!', 'Boop!'][Math.floor(rand(0, 3))], 'small'); whale.spoutT = .25; whale.wig = 1; landed = true; }
     if (!landed) {
       const gy = Math.max(height(p.x, p.z), roofY(p.x, p.z), p.y < WATER_Y + .5 && isWater(p.x, p.z) ? WATER_Y : -1e9);
       if (p.y <= gy) { p.y = gy; miss(e, gy === WATER_Y); landed = true; }
@@ -2817,7 +2992,7 @@ function groundStep(h, inp) {
       tone(140, 60, .18, 'sine', .3); shake = .15;
       const wet = floatDepth(pos.x, pos.z) > .5;
       if (wet) { splash(pos, 6); tone(500, 160, .3, 'sine', .12); }
-      pop(pos, wet ? 'Splashdown!' : Math.hypot(pos.x - FARM.x, pos.z - FARM.z) < 5 ? 'Home sweet home!' : 'Touchdown!', '');
+      if (!inLava(pos.x, pos.z)) pop(pos, wet ? 'Splashdown!' : Math.hypot(pos.x - FARM.x, pos.z - FARM.z) < 5 ? 'Home sweet home!' : 'Touchdown!', '');
       updateModeUi();
     }
   } else if (mode === 'stow' || mode === 'unstow') {
@@ -3085,7 +3260,7 @@ function resetMode() {
 }
 function toMenu() {
   paused = false;
-  $('over').classList.remove('on'); rig.visible = true; releaseShark();
+  $('over').classList.remove('on'); rig.visible = true; releaseShark(); roast = null;
   if (room) pos.set(FARM.x, FARM_H + 20, FARM.z);
   room = null; warp = null; $('fade').style.opacity = 0;
   resetMode();
@@ -3115,7 +3290,7 @@ addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true
 
 function start() {
   clearTimeout(waveTimer);
-  $('over').classList.remove('on'); rig.visible = true; releaseShark();
+  $('over').classList.remove('on'); rig.visible = true; releaseShark(); roast = null;
   room = null; warp = null; $('fade').style.opacity = 0;
   paused = false;
   $('pause').classList.remove('on');
