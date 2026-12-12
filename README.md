@@ -55,7 +55,7 @@ Walk into the coop or the barn (or, on Snowy Peaks, the igloo or the ice cave) a
 ## Levels
 
 - **Farm**: green hills, mesas, a lake, tractors and the farmer's pickup.
-- **Snowy Peaks**: unlocks when you clear wave 5 on the Farm. Pick it on the menu under "Choose your level".
+- **Snowy Peaks**: open to everyone. Pick it on the menu under "Level".
   - Targets sit on mountain summits as well as down in the valleys, so drop heights vary a lot.
   - A gondola rides a cable up the mountain with a bullseye on its roof, worth triple points.
   - Home is an igloo and the ice cave is dug into the cliff of the mountain behind the yard; a snowmobile laps the trail round the yard, and crates become ice blocks. No tractors up here.
@@ -64,7 +64,7 @@ Walk into the coop or the barn (or, on Snowy Peaks, the igloo or the ice cave) a
   - The wind is stronger and gusty, and snow squalls blow in now and then and cut down how far you can see.
   - Snowmen, a colony of penguins on the frozen lake, two polar bears and skiers. An egg knocks a snowman's hat off, sends a penguin belly-sliding away and makes a polar bear rear up and roar. None of them score.
 - Your best wave on each level is saved on the device.
-- For testing, open the game with `?level=snow` on the end of the address to unlock and jump to Snowy Peaks (`?level=farm` goes back).
+- Add `?level=snow` to the end of the address to link straight to Snowy Peaks (`?level=farm` goes back).
 
 ## Life around the map
 

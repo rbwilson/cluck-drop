@@ -256,19 +256,18 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // ------------------------------------------------------------ levels
-// The farm is level 1. Clearing wave 5 there unlocks Snowy Peaks. Each level builds its own world
+// Both levels are open to everyone. Each level builds its own world
 // when the page loads, so picking a level on the menu reloads the page.
 const LEVELS = { farm: 'Farm', snow: 'Snowy Peaks' };
-const UNLOCK_WAVE = 5;
 const store = {
   get(k) { try { return localStorage.getItem('cluckdrop-' + k); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem('cluckdrop-' + k, v); } catch (e) {} },
 };
 const REC0 = new URLSearchParams(location.search).has('rec');   // read before ?level is stripped below
-// testing shortcut: ?level=snow opens and picks Snowy Peaks (?level=farm goes back to the farm)
+// ?level=snow or ?level=farm picks a level from a link
 {
   const q = new URLSearchParams(location.search).get('level');
-  if (q === 'snow') { store.set('unlocked', 'snow'); store.set('level', 'snow'); }
+  if (q === 'snow') store.set('level', 'snow');
   if (q === 'farm') store.set('level', 'farm');
   if (q) history.replaceState(null, '', location.pathname);  // so a later reload from the menu isn't overridden
 }
@@ -278,8 +277,7 @@ function setRec(on) {
   rec = on; document.body.classList.toggle('rec', on);
   $('recBtn').textContent = 'Clean screen: ' + (on ? 'on' : 'off');
 }
-let snowOpen = store.get('unlocked') === 'snow';
-const LEVEL = store.get('level') === 'snow' && snowOpen ? 'snow' : 'farm';
+const LEVEL = store.get('level') === 'snow' ? 'snow' : 'farm';
 const SNOW = LEVEL === 'snow';
 const bestWave = l => +store.get('best-' + l) || 0;
 
@@ -1234,20 +1232,18 @@ function choose(key) {
   try { localStorage.setItem('cluckdrop-character', key); } catch (e) {}
 }
 document.querySelectorAll('.who[data-c]').forEach(b => b.addEventListener('click', () => choose(b.dataset.c)));
-// level picker: a locked level says how to open it; picking another level reloads into its world
+// level picker: picking another level reloads into its world
 function levelUi() {
   document.querySelectorAll('.lvl').forEach(b => {
-    const l = b.dataset.l, open = l === 'farm' || snowOpen;
+    const l = b.dataset.l;
     b.setAttribute('aria-checked', l === LEVEL);
-    b.disabled = !open;
-    b.textContent = LEVELS[l] + (open ? '' : ' 🔒');
+    b.textContent = LEVELS[l];
   });
   const best = bestWave(LEVEL);
-  $('lvlNote').textContent = !snowOpen ? `Clear wave ${UNLOCK_WAVE} on the Farm to unlock Snowy Peaks.`
-    : best ? `${LEVELS[LEVEL]} best: wave ${best}` : SNOW ? 'An igloo home, a gondola, a snowmobile, squalls and gusty mountain wind.' : 'Your home turf.';
+  $('lvlNote').textContent = best ? `${LEVELS[LEVEL]} best: wave ${best}` : SNOW ? 'An igloo home, a gondola, a snowmobile, squalls and gusty mountain wind.' : 'Your home turf.';
 }
 document.querySelectorAll('.lvl').forEach(b => b.addEventListener('click', () => {
-  if (b.dataset.l === LEVEL || b.disabled) return;
+  if (b.dataset.l === LEVEL) return;
   store.set('level', b.dataset.l);
   location.reload();
 }));
@@ -2321,10 +2317,6 @@ function nextWave() {
   saveBest();
   newWind();
   banner('Wave ' + wave);
-  if (!SNOW && wave === UNLOCK_WAVE + 1 && !snowOpen) {
-    snowOpen = true; store.set('unlocked', 'snow'); levelUi();
-    setTimeout(() => { if (state === 'play') { banner('Snowy Peaks unlocked!'); ding(true); } }, 2400);
-  }
   ding(true);
   targets.forEach(t => placeTarget(t));
   shieldSome();
