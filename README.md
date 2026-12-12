@@ -141,4 +141,4 @@ The game moves him by pivots named `Yeti_ArmL`, `Yeti_ArmR`, `Yeti_LegL`, `Yeti_
 
 ## License
 
-All rights reserved. See [LICENSE](LICENSE).
+All rights reserved. See [LICENSE](LICENSE). Privacy policy: https://cluck-drop.vercel.app/privacy.html

@@ -1,0 +1,17 @@
+{
+  "name": "Cluck Drop",
+  "short_name": "Cluck Drop",
+  "description": "Fly a chicken-carrying quadcopter and drop egg bombs on bullseyes.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#7fd0ff",
+  "theme_color": "#7fd0ff",
+  "categories": ["games"],
+  "icons": [
+    { "src": "brand/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
