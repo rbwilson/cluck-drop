@@ -86,3 +86,7 @@ Then visit http://localhost:8000. An internet connection is needed for the 3D li
 ```bash
 python3 -c "import base64; d=open('chicken_copter.glb','rb').read(); open('chicken_copter.js','w').write('// Chicken Copter model (binary glTF exported from Blender), base64-encoded\nwindow.CHICKEN_GLB=\"'+base64.b64encode(d).decode()+'\";\n')"
 ```
+
+## Brand
+
+`brand/` holds the logo (`logo.png`, transparent), the square avatar (`avatar.png`), app icons (`icon-32/180/512.png`) and the link-preview card (`share.png`). `brand/render.html?k=logo` or `?k=avatar` renders the logo and avatar from the real chicken model, for screenshotting at 1600×720 or 1024×1024.

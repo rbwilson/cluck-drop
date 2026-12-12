@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
+<style>
+:root{--red:#e8412c;--yolk:#ffc21a;--ink:#24160c}
+html,body{margin:0;background:transparent}
+#stage{position:relative;overflow:hidden}
+canvas{position:absolute;display:block}
+.word{position:absolute;font-family:'Lilita One',Impact,sans-serif;white-space:nowrap;line-height:1;letter-spacing:1px}
+.red{color:var(--red);-webkit-text-stroke:var(--sw) var(--ink);paint-order:stroke fill;text-shadow:0 var(--sh) 0 var(--ink)}
+.white{color:#fff;-webkit-text-stroke:var(--sw) var(--ink);paint-order:stroke fill;text-shadow:0 var(--sh) 0 var(--ink)}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="../chicken_copter.js"></script>
+</head><body><div id="stage"></div>
+<script>
+// Renders the Cluck Drop logo (?k=logo) or avatar (?k=avatar) for a screenshot.
+const K = new URLSearchParams(location.search).get('k') || 'logo';
+const W = K === 'logo' ? 1600 : 1024, H = K === 'logo' ? 720 : 1024;
+const stage = document.getElementById('stage'); stage.style.width = W + 'px'; stage.style.height = H + 'px';
+
+function bg() {   // avatar backdrop: sky, sun, a green hill and a bullseye
+  const c = document.createElement('canvas'); c.width = W; c.height = H; stage.appendChild(c);
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#2a7cff'); g.addColorStop(.62, '#9fdcff'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = 'rgba(255,255,255,.9)';
+  for (const [cx, cy, s] of [[180, 230, 1], [820, 160, .8]]) { for (const [ox, oy, r] of [[0, 0, 60], [60, 10, 48], [-55, 14, 44], [20, -30, 46]]) { x.beginPath(); x.arc(cx + ox * s, cy + oy * s, r * s, 0, 7); x.fill(); } }
+  x.fillStyle = '#4aa82c'; x.beginPath(); x.moveTo(0, 800); x.quadraticCurveTo(512, 650, 1024, 790); x.lineTo(1024, 1024); x.lineTo(0, 1024); x.fill();
+  x.fillStyle = '#3d9424'; x.beginPath(); x.moveTo(0, 900); x.quadraticCurveTo(600, 800, 1024, 920); x.lineTo(1024, 1024); x.lineTo(0, 1024); x.fill();
+  // bullseye lying on the hill
+  const tx = 512, ty = 880;
+  x.fillStyle = '#9a6a3a'; x.beginPath(); x.ellipse(tx, ty + 18, 250, 74, 0, 0, 7); x.fill();
+  [[240, '#e8412c'], [182, '#ffffff'], [118, '#e8412c'], [54, '#ffc21a']].forEach(([r, col]) => { x.fillStyle = col; x.beginPath(); x.ellipse(tx, ty, r, r * .3, 0, 0, 7); x.fill(); });
+  x.strokeStyle = '#24160c'; x.lineWidth = 8; x.beginPath(); x.ellipse(tx, ty, 240, 72, 0, 0, 7); x.stroke();
+  // a falling egg with speed lines
+  x.save(); x.translate(512, 700); x.rotate(.25);
+  x.fillStyle = '#fffaf0'; x.strokeStyle = '#24160c'; x.lineWidth = 8; x.beginPath(); x.ellipse(0, 0, 34, 44, 0, 0, 7); x.fill(); x.stroke(); x.restore();
+  x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 7; x.lineCap = 'round';
+  for (const ox of [-22, 0, 22]) { x.beginPath(); x.moveTo(506 + ox, 600 + Math.abs(ox)); x.lineTo(508 + ox, 640 + Math.abs(ox)); x.stroke(); }
+}
+function text(t, cls, size, left, top, sw, sh) {
+  const d = document.createElement('div'); d.className = 'word ' + cls; d.textContent = t;
+  d.style.cssText += `font-size:${size}px;left:${left}px;top:${top}px;--sw:${sw}px;--sh:${sh}px`;
+  stage.appendChild(d); return d;
+}
+function chicken(box, cam, rotY, tilt) {
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  r.setPixelRatio(1); r.setSize(box.w, box.h); r.setClearColor(0, 0);
+  r.domElement.style.left = box.x + 'px'; r.domElement.style.top = box.y + 'px'; stage.appendChild(r.domElement);
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x4d7a2a, .85));
+  const sun = new THREE.DirectionalLight(0xfff2d0, .85); sun.position.set(3, 6, 5); scene.add(sun);
+  const camera = new THREE.PerspectiveCamera(30, box.w / box.h, .1, 100); camera.position.set(...cam); camera.lookAt(0, .45, 0);
+  const bin = atob(window.CHICKEN_GLB), buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  return new Promise(res => new THREE.GLTFLoader().parse(buf.buffer, '', g => {
+    const m = g.scene; m.children.forEach(c => { c.position.x = 0; });
+    // spin the props a little so they read as blurred discs, tilt like it's flying
+    m.rotation.set(tilt[0], rotY, tilt[1]);
+    scene.add(m); r.render(scene, camera); res();
+  }));
+}
+(async () => {
+  await document.fonts.load("100px 'Lilita One'");
+  if (K === 'logo') {
+    // one line of title, the chicken flying over "Drop", an egg falling toward its "o"
+    const t = text('', 'red', 240, 0, 340, 22, 16);
+    t.innerHTML = 'Cluck Dr<span id="o">o</span>p';
+    t.style.left = (W - t.offsetWidth) / 2 + 'px';
+    const o = document.getElementById('o').getBoundingClientRect();
+    await chicken({ x: o.left + o.width / 2 - 420, y: -70, w: 760, h: 480 }, [2.1, 1.15, 3.1], .35, [.12, .1]);
+    const egg = document.createElement('div');
+    egg.style.cssText = `position:absolute;left:${o.left + o.width / 2 - 26}px;top:${o.top + 12}px;width:52px;height:68px;border-radius:50% 50% 50% 50%/58% 58% 42% 42%;background:#fffaf0;border:7px solid #24160c;box-sizing:border-box;transform:rotate(14deg)`;
+    stage.appendChild(egg);
+    const tag = text('egg bombs away', 'white', 76, 0, 600, 12, 8);
+    tag.style.left = (W - tag.offsetWidth) / 2 + 'px';
+  } else {
+    bg();
+    await chicken({ x: 112, y: 40, w: 800, h: 640 }, [2.2, 1.35, 3.4], .35, [.1, .1]);
+  }
+  document.body.dataset.ready = '1';
+})();
+</script></body></html>
