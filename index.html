@@ -84,8 +84,8 @@ button:disabled{opacity:.6}
 @media(max-width:600px),(max-height:500px){
   #score{left:12px;top:6px;font-size:28px}
   #combo{left:13px;top:40px;font-size:16px}
-  #wave{top:8px;font-size:19px}
-  #alt{top:36px;bottom:auto;font-size:15px}
+  #wave{top:9px;font-size:16px}
+  #alt{top:33px;bottom:auto;font-size:14px}
   #right{right:10px;top:8px;gap:4px}
   #radar{width:84px;height:84px;border-width:3px}
   #wind{font-size:15px;gap:4px}
@@ -117,7 +117,7 @@ button:disabled{opacity:.6}
   <div id="score" class="big ol">0</div>
   <button id="pauseBtn" class="big" aria-label="Pause">II</button>
   <div id="combo" class="big ol"></div>
-  <div id="wave" class="big ol">Wave 1 · 8 left</div>
+  <div id="wave" class="big ol">Wave 1 · 8 targets left</div>
   <div id="right"><canvas id="radar" width="256" height="256"></canvas><div id="wind" class="big ol"><svg viewBox="0 0 40 40" aria-hidden="true"><path id="windArrow" d="M20 3 L33 21 H24 V37 H16 V21 H7 Z" fill="#fff" stroke="#24160c" stroke-width="3" stroke-linejoin="round"/></svg><span id="windTxt">Calm</span></div></div>
   <div id="alt" class="big ol">Height 16 m</div>
   <div id="hint"></div>
@@ -1258,7 +1258,7 @@ function updateHud() {
   $('score').textContent = score.toLocaleString();
   $('combo').textContent = combo > 1 ? 'Combo ×' + combo : '';
   const left = targets.filter(t => t.active).length;
-  $('wave').textContent = left ? `Wave ${wave} · ${left} left` : 'All clear!';
+  $('wave').textContent = left ? `Wave ${wave} · ${left} target${left > 1 ? 's' : ''} left` : 'All clear!';
 }
 
 // ------------------------------------------------------------ simulation
