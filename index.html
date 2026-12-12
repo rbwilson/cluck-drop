@@ -1795,13 +1795,14 @@ function burst(p, n, golden) {
   flashes.push({ m: f, t: 0 });
 }
 
-// aim helpers: landing ring and dotted fall path
-const aimM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .9, depthWrite: false, depthTest: false });
+// aim helpers: landing ring and dotted fall path (blue on snow, where white disappears)
+const AIM_COL = SNOW ? 0x1f6bff : 0xffffff, AIM_HIT = SNOW ? 0xff8a1a : 0xffc21a;
+const aimM = new THREE.MeshBasicMaterial({ color: AIM_COL, transparent: true, opacity: .9, depthWrite: false, depthTest: false });
 const aimG = new THREE.RingGeometry(1.1, 1.6, 16); aimG.rotateX(-Math.PI / 2);
 const aim = mk(aimG, aimM); aim.renderOrder = 5;
 const DOTS = 24;
 const dotGeo = new THREE.BufferGeometry(); dotGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(DOTS * 3), 3));
-const dots = new THREE.Points(dotGeo, new THREE.PointsMaterial({ color: 0xffffff, size: .45, transparent: true, opacity: .8, depthWrite: false }));
+const dots = new THREE.Points(dotGeo, new THREE.PointsMaterial({ color: AIM_COL, size: .45, transparent: true, opacity: .8, depthWrite: false }));
 scene.add(dots);
 
 // ------------------------------------------------------------ audio
@@ -2199,7 +2200,7 @@ function predict() {
   dotGeo.attributes.position.needsUpdate = true;
   dotGeo.computeBoundingSphere();
   aim.position.set(p.x, p.y + .15, p.z);
-  aimM.color.set(hitPad ? 0xffc21a : 0xffffff);
+  aimM.color.set(hitPad ? AIM_HIT : AIM_COL);
   aim.scale.setScalar(hitPad ? 1.15 + Math.sin(clock * 10) * .1 : 1);
 }
 
