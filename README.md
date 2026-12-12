@@ -2,7 +2,7 @@
 
 An N64-style 3D browser game. Fly a quadcopter with a chicken strapped underneath, and drop egg bombs on bullseye targets across a low-poly landscape of hills, mesas and a lake.
 
-**Play it:** https://cluck-drop.vercel.app/ (or https://rbwilson.github.io/cluck-drop/)
+**Play it:** https://cluck-drop.vercel.app/
 
 ## How to play
 
@@ -138,3 +138,7 @@ The game moves him by pivots named `Yeti_ArmL`, `Yeti_ArmR`, `Yeti_LegL`, `Yeti_
 ## Brand
 
 `brand/` holds the logo (`logo.png`, transparent), the square avatar (`avatar.png`), app icons (`icon-32/180/512.png`) and the link-preview card (`share.png`). `brand/render.html?k=logo` or `?k=avatar` renders the logo and avatar from the real chicken model, for screenshotting at 1600×720 or 1024×1024.
+
+## License
+
+All rights reserved. See [LICENSE](LICENSE).
