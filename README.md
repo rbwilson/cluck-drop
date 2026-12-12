@@ -39,6 +39,10 @@ Land and the copter packs away: the arms fold in, a canvas backpack's lid flips 
 
 Turn on **Clean screen** to record gameplay without the HUD: open the pause menu and tap **Clean screen**, press **H** on a keyboard, or open the game with `?rec` on the end of the link (https://cluck-drop.vercel.app/?rec). It hides the score, wave counter, radar, wind, height and hints. On a phone the touch controls turn invisible but still work where they always are. The pause button stays as a faint ghost so you can turn clean screen off again. On iPhone, start the screen recording from Control Centre, then tap the game to play.
 
+## The lake
+
+On the Farm the lake is see-through, with fish swimming in little schools under the surface. You can land on it ("Splashdown!"): the copter packs away and the chicken floats, bobbing on the water and paddling a bit slower than it walks, with ripples spreading behind it. Fish dart away when you paddle near them. Paddle to the shore and you wade out onto the sand, or press L to take off from the water. (On Snowy Peaks the lake is frozen solid.)
+
 ## Camera
 
 Press C (or tap the camera button under pause) to switch between three views: behind the chicken, in front looking back at its face, and from the side. It works flying and walking; indoor rooms keep their fixed cameras.

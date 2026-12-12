@@ -161,7 +161,7 @@ body.rec #pauseBtn{opacity:.22}
 <div id="menu">
   <h1 id="title" class="big ol">Cluck Drop<span>egg bombs away</span></h1>
   <div class="card">
-    <p id="howto">Drop egg bombs on every bullseye. Hit the middle and keep hitting for a combo. Tractors tow bonus targets worth double, and the farmer's pickup is worth triple. Crated targets take two eggs: crack the crate, then hit the bullseye. Wind pushes your eggs. Land at the farm to walk around your coop and barn.</p>
+    <p id="howto">Drop egg bombs on every bullseye. Hit the middle and keep hitting for a combo. Tractors tow bonus targets worth double, and the farmer's pickup is worth triple. Crated targets take two eggs: crack the crate, then hit the bullseye. Wind pushes your eggs. Land at the farm to walk around your coop and barn, or splash down on the lake and float with the fish.</p>
     <div class="keys">
       <span><kbd>↑</kbd> <kbd>↓</kbd></span><span>Fly forward / back</span>
       <span><kbd>←</kbd> <kbd>→</kbd></span><span>Turn left / right</span>
@@ -352,7 +352,11 @@ const CAVE = SNOW ? { x0: FARM.x + 30, x1: FARM.x + 35, z0: FARM.z - 4.5, z1: FA
 const doors = [];  // {x,z,r, room, out} doorways that lead into an interior room
 let cage = null;   // the yeti's cell in the ice cave (Snowy Peaks)
 let room = null, warp = null;  // the interior the chicken is in (null outdoors); a fade between the two
-const groundH = (x, z) => room ? room.y : height(x, z);
+const groundH = (x, z) => room ? room.y : Math.max(height(x, z), WATER_Y);
+// how far the chicken sinks in: it wades in the shallows and floats low in deep water, bobbing on the ripples
+const floatDepth = (x, z) => room || SNOW ? 0 : smooth(WATER_Y + .1, WATER_Y - .9, height(x, z));
+const standY = (x, z) => { const k = floatDepth(x, z); return groundH(x, z) + foot() * (1 - .5 * k) + k * .06 * Math.sin(clock * 2.3); };
+let waterTex = null;
 const isWater = (x, z) => !SNOW && height(x, z) < WATER_Y + .3 && Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 16;
 
 function grassTexture() {
@@ -374,12 +378,13 @@ function grassTexture() {
   for (let i = 0; i < p.count; i++) p.setY(i, height(p.getX(i), p.getZ(i)));
   g.computeVertexNormals();
   const n = g.attributes.normal, cols = [], uv = g.attributes.uv;
-  const grassA = new THREE.Color(SNOW ? 0xc9d8ea : 0x4aa82c), grassB = new THREE.Color(SNOW ? 0xf7faff : 0x7cc83a), dirt = new THREE.Color(SNOW ? 0x8c8f9a : 0xa8693a), sand = new THREE.Color(SNOW ? 0xdfe9f4 : 0xf0d98a), yard = new THREE.Color(SNOW ? 0xdfe6ef : 0xb08a52);
+  const grassA = new THREE.Color(SNOW ? 0xc9d8ea : 0x4aa82c), grassB = new THREE.Color(SNOW ? 0xf7faff : 0x7cc83a), dirt = new THREE.Color(SNOW ? 0x8c8f9a : 0xa8693a), sand = new THREE.Color(SNOW ? 0xdfe9f4 : 0xf0d98a), yard = new THREE.Color(SNOW ? 0xdfe6ef : 0xb08a52), lakeBed = new THREE.Color(0x2e6f6a);
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i), slope = 1 - n.getY(i);
     const c = grassA.clone().lerp(grassB, clamp((y + 2) / 14, 0, 1));
     const nearLake = Math.hypot(p.getX(i) - LAKE.x, p.getZ(i) - LAKE.z) < LAKE.r + 20;
     if (nearLake && y < WATER_Y + 1.6) c.lerp(sand, smooth(WATER_Y + 1.6, WATER_Y + 0.4, y));
+    if (nearLake && !SNOW && y < WATER_Y - .3) c.lerp(lakeBed, .85 * smooth(WATER_Y - .3, WATER_Y - 4.5, y));
     c.lerp(dirt, smooth(0.16, 0.3, slope));
     c.lerp(yard, .75 * smooth(20, 12, Math.hypot(p.getX(i) - FARM.x, p.getZ(i) - FARM.z)));
     cols.push(c.r, c.g, c.b);
@@ -392,7 +397,14 @@ function grassTexture() {
   mk(g, lam(0xffffff, { vertexColors: true, map: grassTexture(), ...clip }));
   // lake
   const w = mk(new THREE.CircleGeometry(LAKE.r + 16, 20), SNOW ? new THREE.MeshPhongMaterial({ color: 0xa9dcf2, shininess: 80, specular: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2 })
-    : new THREE.MeshLambertMaterial({ color: 0x2f9df0, transparent: true, opacity: .85 }), LAKE.x, WATER_Y + (SNOW ? .06 : 0), LAKE.z);
+    : new THREE.MeshLambertMaterial({ color: 0x5cc0f6, map: (waterTex = (() => {
+        const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+        x.fillStyle = '#cfe6fb'; x.fillRect(0, 0, 64, 64);
+        x.strokeStyle = 'rgba(255,255,255,.75)'; x.lineWidth = 1.5;
+        for (let k = 0; k < 5; k++) { x.beginPath(); for (let i = 0; i <= 64; i += 4) x.lineTo(i, k * 13 + 5 + Math.sin(i / 64 * Math.PI * 4 + k) * 3); x.stroke(); }
+        const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(9, 9); t.magFilter = THREE.NearestFilter; return t;
+      })()), transparent: true, opacity: .42, depthWrite: false }), LAKE.x, WATER_Y + (SNOW ? .06 : 0), LAKE.z);
+  w.renderOrder = 2;
   w.rotation.x = -Math.PI / 2;
   // farm road: a dirt strip draped just above the ground
   const N = 120, pts = [], idx = [];
@@ -1839,7 +1851,63 @@ if (SNOW && window.YETI_GLB && cage) {
     }, () => {});
   } catch (e) {}
 }
-function stepCritters(h) { stepScarecrows(h); stepFoxes(h); stepPeople(h); stepYeti(h); }
+// ---- the lake: fish swimming under the see-through water, and ripples where the chicken paddles
+const fishes = [], ripples = [];
+let rippleT = 0;
+if (!SNOW) {
+  const deep = (x, z, d) => height(x, z) < WATER_Y - d;
+  const bodyG = new THREE.IcosahedronGeometry(1, 0), tailG = new THREE.ConeGeometry(.55, .9, 4), finG = new THREE.BoxGeometry(.08, .5, .6);
+  tailG.rotateX(-Math.PI / 2);
+  const LOOKS = [[0xff8a2a, 0xffd9b0], [0xffd23a, 0xff9a1a], [0x4ab0ff, 0xffffff], [0xe84a6a, 0xffe0e6], [0x7a9a5a, 0xd8e0a0]];
+  for (let tries = 0; tries < 400 && fishes.length < 22; tries++) {
+    const a0 = rand(0, 6.3), r0 = rand(0, LAKE.r - 4), cx = LAKE.x + Math.cos(a0) * r0, cz = LAKE.z + Math.sin(a0) * r0, R = rand(2.5, 7);
+    let ok = true, bed = -1e9;
+    for (let k = 0; k < 8 && ok; k++) { const x = cx + Math.cos(k * .8) * R, z = cz + Math.sin(k * .8) * R; ok = deep(x, z, 1.6); bed = Math.max(bed, height(x, z)); }
+    if (!ok) continue;
+    // a little school of one to three fish sharing a loop
+    const n = 1 + Math.floor(rand(0, 3)), [c1, c2] = LOOKS[fishes.length % LOOKS.length], sz = rand(.5, .85);
+    const y = WATER_Y - rand(.6, Math.min(1.6, WATER_Y - bed - .8)), w = rand(.35, .7) * (rand(0, 1) < .5 ? 1 : -1), a = rand(0, 6.3);
+    for (let i = 0; i < n; i++) {
+      const g = new THREE.Group(); scene.add(g);
+      const body = mk(bodyG, flat(c1), 0, 0, 0, g); body.scale.set(.42, .55, 1);
+      mk(bodyG, flat(c2), 0, -.2, .1, g).scale.set(.3, .3, .75);    // pale belly
+      const tail = mk(tailG, flat(c1), 0, 0, -1.25, g);
+      mk(finG, flat(c2), 0, .55, -.1, g).rotation.x = -.5;            // dorsal fin
+      for (const sd of [1, -1]) mk(B3(.06, .12, .12), flat(0x111111), sd * .33, .15, .68, g);   // eyes
+      g.scale.setScalar(sz * (1 - i * .12));
+      fishes.push({ g, tail, cx, cz, R: R + i * .5, a: a - i * .35, w, y: y - i * .2, boost: 0, ph: rand(0, 6) });
+    }
+  }
+}
+function ripple(x, z, s = 1) {
+  const m = mk(new THREE.RingGeometry(.55, .75, 18), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .55, depthWrite: false }), x, WATER_Y + .04, z);
+  m.rotation.x = -Math.PI / 2; m.renderOrder = 3;
+  ripples.push({ m, t: 0, s });
+}
+function splash(p, n) {
+  for (let i = 0; i < n; i++) ripple(p.x + rand(-.6, .6), p.z + rand(-.6, .6), 1.2 + i * .25);
+  burst(V(p.x, WATER_Y + .2, p.z), 8, false);
+}
+function stepLake(h) {
+  if (waterTex) { waterTex.offset.x += h * .012; waterTex.offset.y += h * .007; }
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const r = ripples[i]; r.t += h;
+    r.m.scale.setScalar(r.s * (1 + r.t * 2.4)); r.m.material.opacity = .55 * (1 - r.t / 1.4);
+    if (r.t > 1.4) { scene.remove(r.m); r.m.material.dispose(); r.m.geometry.dispose(); ripples.splice(i, 1); }
+  }
+  const floating = onFoot() && !room && floatDepth(pos.x, pos.z) > .3;
+  for (const f of fishes) {
+    const x = f.cx + Math.cos(f.a) * f.R, z = f.cz + Math.sin(f.a) * f.R;
+    if (floating && f.boost <= 0 && Math.hypot(pos.x - x, pos.z - z) < 3.2) f.boost = 1.4;   // startled: a quick dart
+    f.boost -= h;
+    f.a += f.w * h * (f.boost > 0 ? 4 : 1) / Math.max(1, f.R * .35);
+    f.ph += h * (f.boost > 0 ? 22 : 7);
+    f.g.position.set(f.cx + Math.cos(f.a) * f.R, f.y + Math.sin(f.ph * .15) * .12, f.cz + Math.sin(f.a) * f.R);
+    f.g.rotation.y = Math.atan2(-Math.sin(f.a) * Math.sign(f.w), Math.cos(f.a) * Math.sign(f.w));   // face along the loop
+    f.tail.rotation.y = Math.sin(f.ph) * .45;
+  }
+}
+function stepCritters(h) { stepScarecrows(h); stepFoxes(h); stepPeople(h); stepYeti(h); stepLake(h); }
 
 // an egg reaching a scarecrow, fox or person: they react, but the score doesn't change
 function eggHitsCritter(e) {
@@ -2048,7 +2116,6 @@ function landOrFly() {
   if (state !== 'play' || paused) return;
   if (mode === 'fly') {
     if (buildingAt(pos.x, pos.z, 1.5)) { pop(pos, "Can't land on a roof", 'small'); return; }
-    if (isWater(pos.x, pos.z)) { pop(pos, "Can't land on water", 'small'); return; }
     mode = 'land'; modeT = 0;
     tone(300, 180, .3, 'triangle', .08);
   } else if (mode === 'walk') {
@@ -2251,34 +2318,38 @@ function groundStep(h, inp) {
   pitch *= Math.exp(-5 * h); roll *= Math.exp(-5 * h);
   if (mode === 'land') {
     const d = Math.exp(-3 * h); vel.x *= d; vel.z *= d;
-    const g = groundH(pos.x, pos.z) + foot();
+    const g = standY(pos.x, pos.z);
     vel.y = -clamp((pos.y - g) * 1.4, 2.2, 10);
     pos.addScaledVector(vel, h);
     bump(pos, .8);
     if (pos.y <= g) {
       pos.y = g; vel.set(0, 0, 0); mode = 'stow'; modeT = 0; walkSpd = 0;
       tone(140, 60, .18, 'sine', .3); shake = .15;
-      pop(pos, Math.hypot(pos.x - FARM.x, pos.z - FARM.z) < 5 ? 'Home sweet home!' : 'Touchdown!', '');
+      const wet = floatDepth(pos.x, pos.z) > .5;
+      if (wet) { splash(pos, 6); tone(500, 160, .3, 'sine', .12); }
+      pop(pos, wet ? 'Splashdown!' : Math.hypot(pos.x - FARM.x, pos.z - FARM.z) < 5 ? 'Home sweet home!' : 'Touchdown!', '');
       updateModeUi();
     }
   } else if (mode === 'stow' || mode === 'unstow') {
     vel.set(0, 0, 0);
-    pos.y = groundH(pos.x, pos.z) + foot();
+    pos.y = standY(pos.x, pos.z);
     if (modeT >= 1.4) { mode = mode === 'stow' ? 'walk' : 'lift'; modeT = 0; updateModeUi(); }
   } else if (mode === 'walk') {
-    const want = warp ? 0 : inp.fwd * (inp.fwd > 0 ? 5.5 : 3) * (room ? .7 : 1);
+    const wet = floatDepth(pos.x, pos.z);   // paddling is slower than walking
+    const want = warp ? 0 : inp.fwd * (inp.fwd > 0 ? 5.5 : 3) * (room ? .7 : 1) * (1 - .4 * wet);
     walkSpd += (want - walkSpd) * Math.min(1, 8 * h);
     const ox = pos.x, oz = pos.z;
     pos.x += F.x * walkSpd * h; pos.z += F.z * walkSpd * h;
     bump(pos, .7);
-    if (room ? offFloor(room, pos.x, pos.z) : isWater(pos.x, pos.z) || Math.hypot(pos.x, pos.z) > BOUND) { pos.x = ox; pos.z = oz; walkSpd = 0; }
+    if (room ? offFloor(room, pos.x, pos.z) : Math.hypot(pos.x, pos.z) > BOUND) { pos.x = ox; pos.z = oz; walkSpd = 0; }
     if (!warp) {
       if (room) { if (Math.hypot(pos.x - room.x - room.exit.x, pos.z - room.z - room.exit.z) < room.exit.r) goOut(); }
       else for (const d of doors) if (Math.hypot(pos.x - d.x, pos.z - d.z) < d.r) { goIn(d); break; }
     }
-    pos.y = groundH(pos.x, pos.z) + foot();
+    pos.y = standY(pos.x, pos.z);
     vel.set(F.x * walkSpd, 0, F.z * walkSpd);
     gait += walkSpd * h * 2.4;
+    if (wet > .3 && (rippleT -= h) <= 0) { rippleT = Math.abs(walkSpd) > .5 ? .28 : 1.1; ripple(pos.x - F.x * .3, pos.z - F.z * .3, Math.abs(walkSpd) > .5 ? .9 : .6); }
     for (const n of nests) {
       n.t -= h;
       if (n.t <= 0 && Math.hypot(pos.x - n.x, pos.z - n.z) < 2.2) {
