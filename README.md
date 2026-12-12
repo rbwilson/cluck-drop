@@ -41,7 +41,7 @@ Turn on **Clean screen** to record gameplay without the HUD: open the pause menu
 
 ## The lake
 
-On the Farm the lake is see-through, with fish swimming in little schools under the surface. You can land on it ("Splashdown!"): the copter packs away and the chicken floats, bobbing on the water and paddling a bit slower than it walks, with ripples spreading behind it. Fish dart away when you paddle near them, and every few seconds one leaps out of the water with a splash. Paddle to the shore and you wade out onto the sand, or press L to take off from the water. (On Snowy Peaks the lake is frozen solid.)
+On the Farm the lake is see-through, with fish swimming in little schools under the surface. You can land on it ("Splashdown!"): the copter packs away and the chicken floats, bobbing on the water and paddling a bit slower than it walks, with ripples spreading behind it. Fish dart away when you paddle near them, and every few seconds one leaps out of the water with a splash. Drop an egg in the lake and the fish nearest the splash leap out in fright. Paddle to the shore and you wade out onto the sand, or press L to take off from the water. (On Snowy Peaks the lake is frozen solid.)
 
 ## Camera
 

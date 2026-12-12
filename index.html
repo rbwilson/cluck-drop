@@ -137,6 +137,8 @@ body.rec #score,body.rec #combo,body.rec #wave,body.rec #right,body.rec #alt,bod
 body.rec #touch{opacity:0}
 body.rec #pauseBtn{opacity:.22}
 #recBtn{margin-top:10px}
+#credit{margin:8px 0 0;font-size:13px;opacity:.75}
+#credit a{color:inherit}
 </style>
 <!-- Vercel Web Analytics (cookieless page views). Plain-HTML setup: the script is served by Vercel once
      Analytics is enabled for the project; when the game is opened from disk it just fails quietly. -->
@@ -195,6 +197,7 @@ body.rec #pauseBtn{opacity:.22}
     <p id="lvlNote"></p>
     <button id="start" disabled>Loading…</button>
     <p id="note"><kbd>←</kbd> <kbd>→</kbd> pick a flyer here. <kbd>Q</kbd> <kbd>E</kbd> also climb and descend. <kbd>G</kbd> switches the retro low resolution on and off.</p>
+    <p id="credit">Made by Ryan Wilson · © 2026 · <a href="privacy.html">Privacy</a></p>
   </div>
 </div>
 <div id="touch">
@@ -1910,7 +1913,7 @@ function stepLake(h) {
   if (fishes.length && (jumpT -= h) <= 0) {
     jumpT = rand(1.8, 4.5);
     const f = fishes[Math.floor(rand(0, fishes.length))];
-    if (f.jump < 0) f.jump = 0;
+    if (f.jump === -1) f.jump = 0;
   }
   for (const f of fishes) {
     const x = f.cx + Math.cos(f.a) * f.R, z = f.cz + Math.sin(f.a) * f.R;
@@ -1919,6 +1922,7 @@ function stepLake(h) {
     f.a += f.w * h * (f.boost > 0 ? 4 : 1) / Math.max(1, f.R * .35);
     f.ph += h * (f.boost > 0 ? 22 : 7);
     let y = f.y + Math.sin(f.ph * .15) * .12, tilt = 0;
+    if (f.jump < -.001 && f.jump > -1) { f.jump += h; if (f.jump >= 0) f.jump = 0; }
     if (f.jump >= 0) {   // a leap: an arc from its depth up past the surface and back down, nose up then nose down
       f.jump += h / 1.15;
       const t = Math.min(f.jump, 1), peak = WATER_Y + 1.4 + f.g.scale.x;
@@ -1936,6 +1940,16 @@ function stepLake(h) {
     f.g.rotation.x = tilt;
     f.tail.rotation.y = Math.sin(f.ph) * .45;
   }
+}
+// an egg plopping into the lake: a ring of ripples, and the fish nearby leap out in fright or dart away
+function eggInLake(p) {
+  for (let i = 0; i < 4; i++) ripple(p.x, p.z, .9 + i * .45);
+  tone(300, 90, .35, 'sine', .14);
+  const near = fishes.map(f => ({ f, d: Math.hypot(f.g.position.x - p.x, f.g.position.z - p.z) })).filter(o => o.d < 9).sort((a, b) => a.d - b.d);
+  near.forEach((o, i) => {
+    if (i < 3 && o.f.jump < 0) o.f.jump = -.08 * i - .02;   // the closest few jump, one after another
+    else o.f.boost = 1.6;
+  });
 }
 function stepCritters(h) { stepScarecrows(h); stepFoxes(h); stepPeople(h); stepYeti(h); stepLake(h); }
 
@@ -2250,6 +2264,7 @@ function miss(e, water) {
   burst(e.m.position, 10, e.golden);
   boom(.22);
   if (!water) addSplat(e.m.position);
+  else eggInLake(e.m.position);
   if (combo > 1) pop(e.m.position, 'Combo lost', 'small');
   else pop(e.m.position, water ? 'Splash' : 'Miss', 'small');
   combo = 1; shake = Math.max(shake, .15);
