@@ -499,7 +499,7 @@ const snowCapG = new THREE.ConeGeometry(1.25, 2.4, 6), snowM = flat(0xffffff);
 function mergeParts(parts) {
   const pos = [], nor = [], col = [];
   for (const [g, color, m] of parts) {
-    const q = g.toNonIndexed(); q.applyMatrix4(m); q.computeVertexNormals();
+    const q = g.index ? g.toNonIndexed() : g.clone(); q.applyMatrix4(m); q.computeVertexNormals();   // a copy: the shared part must not move
     const c = new THREE.Color(color), P = q.attributes.position, N = q.attributes.normal;
     for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); col.push(c.r, c.g, c.b); }
   }
