@@ -2927,6 +2927,7 @@ function frame(now) {
     if (e.legs) for (const l of e.legs) {
       const want = (1 - sk) * Math.sin(gait + l.ph) * .65 * stride + sk * (1 + Math.sin(clock * (5 + 4 * stride) + l.ph) * .45);
       l.o.rotation.x += (want - l.o.rotation.x) * Math.min(1, 14 * dt);
+      l.o.visible = sk < .5;   // out of its depth the legs are under the water: hide them
     }
     if (e.chick) e.chick.position.y = e.chickY + Math.abs(Math.sin(gait)) * .03 * stride;
   }
