@@ -51,6 +51,7 @@ Walk into the coop or the barn (or, on Snowy Peaks, the igloo or the ice cave) a
   - A gondola rides a cable up the mountain with a bullseye on its roof, worth triple points.
   - Home is an igloo and the ice cave is dug into the cliff of the mountain behind the yard; a snowmobile laps the trail round the yard, and crates become ice blocks. No tractors up here.
   - Walk into the igloo or the cave and the screen fades into a room of its own with a fixed camera: a snug igloo with nest boxes, a bed, a rug and a painting of the farm, and an ice cavern with a frozen waterfall, glowing crystals and a golden-egg nest. The glowing exit takes you back outside.
+  - A yeti, four times the chicken's height, is locked in a cell of iron bars at the back of the ice cave. He roars when you come close. Step on the big red DO NOT PRESS button and the gate lifts: he lumbers after you, and if he catches you he throws you out of the cave. He's back in his cell the next time you go in.
   - The wind is stronger and gusty, and snow squalls blow in now and then and cut down how far you can see.
   - Snowmen, a colony of penguins on the frozen lake, two polar bears and skiers. An egg knocks a snowman's hat off, sends a penguin belly-sliding away and makes a polar bear rear up and roar. None of them score.
 - Your best wave on each level is saved on the device.
@@ -80,6 +81,7 @@ Your chicken lives on a farm, marked with a house on the radar. You start the ga
 - `chicken_copter.glb`, `chicken_silkie.glb`: the same models as plain glTF files.
 - `chicken_copter.py`: the Blender script that builds the models. Run it in Blender's Scripting tab. Set `CHARACTER` at the top to `"classic"` or `"silkie"`.
 - `farmer.py`, `farmer.glb`, `farmer.js`: the farmer who wanders the yard (straw hat, grey beard, plaid shirt, suspenders and work boots). `farmer.py` builds him in Blender and exports the `.glb` itself when run from a shell.
+- `yeti.py`, `yeti.glb`, `yeti.js`: the yeti in the ice cave (shaggy white fur, blue-grey face, hands and feet, fangs and a jaw that drops open to roar). Built and exported the same way as the farmer.
 
 ## Run it locally
 
@@ -112,6 +114,18 @@ python3 -c "import base64; d=open('farmer.glb','rb').read(); open('farmer.js','w
 ```
 
 His arms, legs and head hang from pivots named `Farmer_ArmL`, `Farmer_ArmR`, `Farmer_LegL`, `Farmer_LegR` and `Farmer_Head`, which the game swings to make him walk and wave. Keep those names and joint positions if you change him.
+
+### The yeti
+
+```bash
+blender -b -P yeti.py -- yeti.glb
+```
+
+```bash
+python3 -c "import base64; d=open('yeti.glb','rb').read(); open('yeti.js','w').write('// Yeti model (binary glTF exported from Blender by yeti.py), base64-encoded\nwindow.YETI_GLB=\"'+base64.b64encode(d).decode()+'\";\n')"
+```
+
+The game moves him by pivots named `Yeti_ArmL`, `Yeti_ArmR`, `Yeti_LegL`, `Yeti_LegR`, `Yeti_Head` and `Yeti_Jaw`, and scales him to four times the chicken's height.
 
 ## Brand
 

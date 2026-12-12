@@ -195,6 +195,7 @@ button:disabled{opacity:.6}
 <script src="chicken_copter.js"></script>
 <script src="chicken_silkie.js"></script>
 <script src="farmer.js"></script>
+<script src="yeti.js"></script>
 <script>
 // iPhone browsers ignore user-scalable=no, so stop pinch and double-tap zoom here,
 // and undo any zoom a tab has kept from before
@@ -336,6 +337,7 @@ const WATER_Y = -3;
 // looks into the dark. The cave itself is an interior room (see doors).
 const CAVE = SNOW ? { x0: FARM.x + 30, x1: FARM.x + 35, z0: FARM.z - 4.5, z1: FARM.z + 4.5, top: FARM_H + 8 } : null;
 const doors = [];  // {x,z,r, room, out} doorways that lead into an interior room
+let cage = null;   // the yeti's cell in the ice cave (Snowy Peaks)
 let room = null, warp = null;  // the interior the chicken is in (null outdoors); a fade between the two
 const groundH = (x, z) => room ? room.y : height(x, z);
 const isWater = (x, z) => !SNOW && height(x, z) < WATER_Y + .3 && Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 16;
@@ -899,19 +901,19 @@ function snowHome(y) {
     const out = mk(new THREE.CircleGeometry(2.7, 12, 0, Math.PI), daylight, -AX + .5, 0, 0, g); out.rotation.y = Math.PI / 2;
     const rim = mk(new THREE.TorusGeometry(2.9, .45, 4, 10, Math.PI), flat(0x2f3848), -AX + .6, 0, 0, g); rim.rotation.y = Math.PI / 2;
     // a frozen waterfall down the back wall, into a frozen pool
-    const fall = mk(new THREE.CylinderGeometry(2.4, 3, 6.4, 9, 1, true, Math.PI * .5, Math.PI), T(iceTex(2, 1), { side: THREE.DoubleSide, emissive: 0x16405a }), 2, 3.2, -9.6, g);
-    posts.push({ x: cr.x + 2, z: cr.z - 9.6, r: 3 });
-    const pool = mk(new THREE.CircleGeometry(3.2, 16), new THREE.MeshPhongMaterial({ map: iceTex(2, 2), shininess: 90, specular: 0xffffff, emissive: 0x1d4a66 }), 2, .06, -6.4, g);
-    pool.rotation.x = -Math.PI / 2; pool.scale.y = .7; posts.push({ x: cr.x + 2, z: cr.z - 6.4, r: 2.6 });
+    const fall = mk(new THREE.CylinderGeometry(2.4, 3, 6.4, 9, 1, true, Math.PI * .5, Math.PI), T(iceTex(2, 1), { side: THREE.DoubleSide, emissive: 0x16405a }), -3, 3.2, -9.6, g);
+    posts.push({ x: cr.x - 3, z: cr.z - 9.6, r: 3 });
+    const pool = mk(new THREE.CircleGeometry(3.2, 16), new THREE.MeshPhongMaterial({ map: iceTex(2, 2), shininess: 90, specular: 0xffffff, emissive: 0x1d4a66 }), -3, .06, -6.4, g);
+    pool.rotation.x = -Math.PI / 2; pool.scale.y = .7; posts.push({ x: cr.x - 3, z: cr.z - 6.4, r: 2.6 });
     // glowing crystals in clusters, stalagmites and icicles from the roof
-    for (const [ox, oz, sc] of [[9, -6, 1.6], [9, 5.5, 1.9], [1, 8.2, 1.2], [-6, -7.5, 1.3], [-8, 7, 1], [13, -2.5, 1.1]]) {
+    for (const [ox, oz, sc] of [[9, 5.5, 1.9], [1, 8.2, 1.2], [-6, -7.5, 1.3], [-8, 7, 1], [13, -2.5, 1.1]]) {
       for (const [dx, dz, k, tl] of [[0, 0, 1, 0], [.7 * sc, .3, .6, .4], [-.5, .6 * sc, .5, -.35]]) {
         const m = mk(new THREE.OctahedronGeometry(.8 * sc * k, 0), glow, ox + dx, 1.1 * sc * k, oz + dz, g); m.scale.y = 1.9; m.rotation.z = tl;
       }
       posts.push({ x: cr.x + ox, z: cr.z + oz, r: 1 * sc });
     }
     const stoneM = T(rockTex(1, 2, '#46536a', '#8a9ab3'));
-    for (const [ox, oz, hh] of [[-6, 3.5, 3], [5, -3, 2.4], [6, 9, 3.6], [-10, -4.5, 2.8], [13, 4, 3.2], [-3, 8.8, 2]]) {
+    for (const [ox, oz, hh] of [[-6, 3.5, 3], [6, 9, 3.6], [-10, -4.5, 2.8], [13, 4, 3.2], [-3, 8.8, 2]]) {
       mk(new THREE.ConeGeometry(.9, hh, 6), stoneM, ox, hh / 2, oz, g); posts.push({ x: cr.x + ox, z: cr.z + oz, r: .9 });
     }
     for (let k = 0; k < 40; k++) {
@@ -920,7 +922,7 @@ function snowHome(y) {
       mk(new THREE.ConeGeometry(.2 + rnd() * .3, len, 5), ice, x, top - len / 2 + .2, z, g).rotation.x = Math.PI;
     }
     // blocks of ice with fish frozen inside
-    for (const [ox, oz, ry] of [[-4.5, -3.5, .4], [-2.8, -4.6, -.3]]) {
+    for (const [ox, oz, ry] of [[-7.6, -2.6, .4], [-6, -1.4, -.3]]) {
       const fish = mk(new THREE.SphereGeometry(.35, 8, 5), flat(0xf08a3a), ox, .55, oz, g); fish.scale.set(1.8, .8, .5); fish.rotation.y = ry;
       const tail = mk(new THREE.ConeGeometry(.25, .4, 4), flat(0xf08a3a), ox - Math.cos(ry) * .75, .55, oz + Math.sin(ry) * .75, g); tail.rotation.z = Math.PI / 2; tail.rotation.y = ry;
       const blk = mk(new THREE.BoxGeometry(1.4, 1.1, 1), T(iceTex(1, 1), { transparent: true, opacity: .55 }), ox, .55, oz, g); blk.rotation.y = ry;
@@ -938,6 +940,40 @@ function snowHome(y) {
     const e = mk(eggG2(), flat(0xffd34d, { emissive: 0x7a5200 }), 11.2, 1.3, 0, g);
     nests.push({ x: cr.x + 11.2, z: cr.z, egg: e, t: 0 });
     const l1 = new THREE.PointLight(0x7fe3ff, 1.2, 34); l1.position.set(2, 6, 0); g.add(l1);
+
+    // the yeti's cell: iron bars across the back right of the cavern, with a gate that lifts into the rock
+    const iron = flat(0x3a404c), rust = flat(0x6a4a3a), frost = flat(0xdff3ff);
+    const X0 = 3.4, X1 = 11, FZ = -3.2, BZ = -10.5, GX0 = 6, GX1 = 8.6, BH = 5.6;
+    const bar = (x, z, par = g, y0 = 0) => { mk(new THREE.CylinderGeometry(.09, .09, BH, 5), iron, x, y0 + BH / 2, z, par); mk(new THREE.ConeGeometry(.16, .4, 5), frost, x, y0 + BH + .1, z, par); };
+    for (let x = X0; x <= X1 + .01; x += .55) if (x < GX0 - .1 || x > GX1 + .1) bar(x, FZ);
+    for (let z = FZ - .55; z > BZ; z -= .55) bar(X0, z);
+    for (let z = FZ - .55; z > -7; z -= .55) bar(X1, z);
+    for (const y of [.45, BH - .3]) {   // cross rails with rivets
+      mk(new THREE.BoxGeometry(X1 - X0 + .3, .2, .2), iron, (X0 + X1) / 2, y, FZ, g);
+      mk(new THREE.BoxGeometry(.2, .2, FZ - BZ), iron, X0, y, (FZ + BZ) / 2, g);
+      mk(new THREE.BoxGeometry(.2, .2, 3.8), iron, X1, y, FZ - 1.9, g);
+    }
+    for (const x of [GX0 - .2, GX1 + .2]) mk(new THREE.BoxGeometry(.3, BH + .4, .3), rust, x, BH / 2, FZ, g);   // gate posts
+    const gate = new THREE.Group(); g.add(gate);
+    for (let x = GX0 + .25; x < GX1 - .1; x += .55) bar(x, FZ, gate);
+    for (const y of [.45, 2.6, BH - .7]) mk(new THREE.BoxGeometry(GX1 - GX0, .18, .18), rust, (GX0 + GX1) / 2, y, FZ, gate);
+    // straw bedding, a gnawed bone and a dented bucket inside the cell
+    mk(new THREE.CircleGeometry(2.4, 9), T(strawTex('#d9b15a')), 8.2, .04, -7.2, g).rotation.x = -Math.PI / 2;
+    const bone = mk(new THREE.CylinderGeometry(.09, .09, 1.1, 5), flat(0xf3ecd8), 5, .12, -4.4, g); bone.rotation.set(Math.PI / 2, 0, .8);
+    for (const s of [-1, 1]) mk(new THREE.IcosahedronGeometry(.17, 0), flat(0xf3ecd8), 5 + s * .39, .14, -4.4 + s * .35, g);
+    mk(new THREE.CylinderGeometry(.42, .34, .62, 8, 1, true), flat(0x7d8794, { side: THREE.DoubleSide }), 9.9, .31, -4.2, g);
+    // the bars block the chicken: one wall per run of bars, and one across the gate while it is shut
+    const W = (x0, x1, z0, z1) => ({ x0: cr.x + x0, x1: cr.x + x1, z0: cr.z + z0, z1: cr.z + z1 });
+    walls.push(W(X0 - .15, GX0, FZ - .15, FZ + .15), W(GX1, X1 + .15, FZ - .15, FZ + .15), W(X0 - .15, X0 + .15, BZ, FZ), W(X1 - .15, X1 + .15, -8, FZ));
+    const gateWall = W(GX0, GX1, FZ - .15, FZ + .15); walls.push(gateWall);
+
+    // a big red button on a stone plinth: step on it to lift the gate. A sign says not to.
+    const plinth = mk(new THREE.CylinderGeometry(.95, 1.1, .3, 8), stoneM, 1.6, .15, -.6, g);
+    const btn = mk(new THREE.CylinderGeometry(.62, .66, .26, 12), flat(0xe2322a, { emissive: 0x5a0a06 }), 1.6, .42, -.6, g);
+    const post = mk(new THREE.BoxGeometry(.14, 1.6, .14), flat(0x6a4426), 2.9, .8, -1.6, g);
+    const warn = mk(new THREE.PlaneGeometry(1.9, .62), new THREE.MeshBasicMaterial({ map: labelTexture('DO NOT PRESS', '#b8241c', '#fff4d6', 320, 104), side: THREE.DoubleSide }), 2.9, 1.75, -1.6, g);
+    warn.rotation.y = -.3;
+    cage = { room: cr, g, gate, gateWall, btn, home: V(7.3, 0, -6.6), button: V(1.6, 0, -.6), state: 'shut', t: 0, roarT: 0, cool: 0, ph: 0, yeti: null };
   }
 
   // inside the igloo: one round room, snug and lived in
@@ -1702,7 +1738,95 @@ function stepPeople(h) {
     }
   }
 }
-function stepCritters(h) { stepScarecrows(h); stepFoxes(h); stepPeople(h); }
+// ---- the yeti in the ice cave: locked in a cell until the chicken steps on the big red button,
+// then he lumbers after it and throws it out of the cave if he catches it
+const YETI_H = 5.3;   // the model's height in Blender units; he is drawn four times the chicken's height
+function stepYeti(h) {
+  const c = cage;
+  if (!c || !c.yeti) return;
+  const y = c.yeti, m = y.m;
+  if (room !== c.room) {   // outside: lock him back up for next time
+    if (c.state !== 'shut') {
+      c.state = 'shut'; c.t = 0; c.gate.position.y = 0; walls.includes(c.gateWall) || walls.push(c.gateWall);
+      c.btn.position.y = .42; m.position.copy(c.home); m.rotation.y = 0;
+    }
+    return;
+  }
+  const lx = pos.x - c.room.x, lz = pos.z - c.room.z, P = m.position;
+  const dx = lx - P.x, dz = lz - P.z, d = Math.hypot(dx, dz);
+  c.cool -= h; c.roarT -= h; c.t += h;
+  let moving = false;
+  if (c.state === 'shut') {
+    if (mode === 'walk' && !warp && Math.hypot(lx - c.button.x, lz - c.button.z) < .9) {
+      c.state = 'opening'; c.t = 0; c.btn.position.y = .3;
+      tone(140, 90, .4, 'square', .1); tone(90, 70, 1.2, 'sawtooth', .06, .2);   // the clank of chains
+      pop(pos, 'Uh oh...', 'small');
+    } else if (d < 7 && c.cool <= 0) { c.roarT = 1.4; c.cool = 7; roarYeti(y); }
+    m.rotation.y = turnTo(m.rotation.y, clamp(Math.atan2(dx, dz), -.9, .9), Math.min(1, 3 * h));
+  } else if (c.state === 'opening') {
+    c.gate.position.y = 5.2 * smooth(0, 1.4, c.t);
+    if (c.t > 1.4) {
+      c.state = 'free'; c.t = 0; walls.splice(walls.indexOf(c.gateWall), 1);
+      c.roarT = 1.5; c.cool = 2.5; roarYeti(y); boom(.4);
+    }
+    m.rotation.y = turnTo(m.rotation.y, Math.atan2(dx, dz), Math.min(1, 3 * h));
+  } else if (c.state === 'free' && c.roarT <= 0 && !warp) {
+    // lumber toward the chicken, slower than it can run
+    const sp = Math.min(d, 3 * h);
+    if (d > 1) {
+      const nx = P.x + dx / d * sp, nz = P.z + dz / d * sp;
+      if (!offFloor(c.room, c.room.x + nx, c.room.z + nz)) { P.x = nx; P.z = nz; moving = true; }
+    }
+    m.rotation.y = turnTo(m.rotation.y, Math.atan2(dx, dz), Math.min(1, 5 * h));
+    if (d < 2.2 && mode === 'walk') {   // caught! out you go
+      c.roarT = 1; roarYeti(y); boom(.5);
+      pop(pos, 'Yeeeet!', 'bull');
+      goOut();
+    } else if (c.cool <= 0) { c.cool = rand(4, 7); c.roarT = 1; roarYeti(y); }
+  }
+  // pose: breathing, a roar with arms up and jaw wide, or a heavy rolling walk
+  if (moving) c.ph += h * 5;
+  const sw = moving ? Math.sin(c.ph) : 0, roar = c.roarT > 0 ? Math.sin(Math.min(1, c.roarT) * Math.PI) : 0;
+  const k = Math.min(1, 10 * h);
+  y.legs[0].rotation.x += (sw * .5 - y.legs[0].rotation.x) * k;
+  y.legs[1].rotation.x += (-sw * .5 - y.legs[1].rotation.x) * k;
+  y.arms.forEach((a, i) => {
+    const s = i ? -1 : 1;
+    a.rotation.z += (s * (.15 + 2.55 * roar) - a.rotation.z) * k;
+    a.rotation.x += ((roar ? -.35 * roar : (i ? sw : -sw) * .45) - a.rotation.x) * k;
+  });
+  y.jaw.rotation.x = .55 * roar + .04 * Math.sin(clock * 2);
+  y.head.rotation.x = -.25 * roar;
+  y.body.position.y = Math.sin(clock * 2.2) * .03 + Math.abs(sw) * .08;
+}
+function roarYeti(y) {
+  tone(110, 55, .9, 'sawtooth', .16); tone(80, 45, 1, 'square', .08, .08); tone(160, 70, .7, 'sawtooth', .06, .05);
+  const P = y.m.getWorldPosition(V());
+  if (room === cage.room) pop(V(P.x, P.y + YETI_H * y.m.scale.y * .9, P.z), 'ROAR!', '');
+}
+if (SNOW && window.YETI_GLB && cage) {
+  try {
+    const bin = atob(window.YETI_GLB), buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    new THREE.GLTFLoader().parse(buf.buffer, '', gl => {
+      const m = gl.scene, n = k => findNode(m, k);
+      const parts = ['Yeti_LegL', 'Yeti_LegR', 'Yeti_ArmL', 'Yeti_ArmR', 'Yeti_Head', 'Yeti_Jaw'].map(n);
+      if (parts.some(o => !o)) return;
+      m.traverse(o => {
+        if (!o.isMesh) return;
+        const old = o.material;
+        if (old.map) { old.map.magFilter = THREE.NearestFilter; old.map.minFilter = THREE.NearestFilter; old.map.generateMipmaps = false; }
+        o.material = flat(old.map ? 0xffffff : old.color, old.map ? { map: old.map } : {});
+      });
+      // four times the chicken's height indoors
+      const ch = 2.65;   // Cluck's height outdoors, measured from the model
+      const wrap = new THREE.Group(); wrap.add(m); wrap.scale.setScalar(4 * ch * ROOM_SCALE / YETI_H);
+      wrap.position.copy(cage.home); cage.g.add(wrap);
+      cage.yeti = { m: wrap, body: m, legs: parts.slice(0, 2), arms: parts.slice(2, 4), head: parts[4], jaw: parts[5] };
+    }, () => {});
+  } catch (e) {}
+}
+function stepCritters(h) { stepScarecrows(h); stepFoxes(h); stepPeople(h); stepYeti(h); }
 
 // an egg reaching a scarecrow, fox or person: they react, but the score doesn't change
 function eggHitsCritter(e) {
