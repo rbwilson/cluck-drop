@@ -1108,6 +1108,20 @@ function addModel(key, m) {
   if (copter) {
     entry.copter = copter; entry.cBase = copter.position.clone();
     entry.parts = copter.children.map(c => ({ o: c, x: c.position.x, z: c.position.z, sc: c.scale.clone() }));
+    // a canvas backpack on the chicken's back: when it lands the copter folds up and drops into it
+    const pk = new THREE.Group(); pk.position.set(entry.cBase.x, .3, -.6); copter.parent.add(pk);
+    const canvas = flat(0x9a6a3a), dark = flat(0x6e4622), brass = flat(0xe0b23a);
+    mk(new THREE.BoxGeometry(.66, .7, .4), canvas, 0, 0, 0, pk);
+    mk(new THREE.BoxGeometry(.7, .12, .44), dark, 0, -.33, 0, pk);
+    mk(new THREE.BoxGeometry(.46, .3, .1), dark, 0, -.1, -.24, pk);                       // front pocket
+    for (const sx of [-.17, .17]) { mk(new THREE.BoxGeometry(.06, .5, .03), dark, sx, -.05, -.3, pk); mk(new THREE.BoxGeometry(.09, .06, .04), brass, sx, -.2, -.31, pk); }
+    for (const sx of [-.36, .36]) mk(new THREE.BoxGeometry(.08, .32, .28), dark, sx, -.12, 0, pk);   // side pockets
+    const roll = mk(new THREE.CylinderGeometry(.11, .11, .74, 8), flat(0x3d7f4f), 0, -.43, -.04, pk); roll.rotation.z = Math.PI / 2;   // bedroll
+    const lid = new THREE.Group(); lid.position.set(0, .35, .2); pk.add(lid);              // hinged along the top edge, next to the chicken
+    mk(new THREE.BoxGeometry(.7, .07, .44), dark, 0, .03, -.22, lid);
+    mk(new THREE.BoxGeometry(.7, .26, .05), dark, 0, -.1, -.45, lid);
+    mk(new THREE.BoxGeometry(.1, .08, .04), brass, 0, -.18, -.48, lid);
+    entry.pack = pk; entry.lid = lid; pk.scale.setScalar(0);
   }
   models[key] = entry;
 }
@@ -1149,11 +1163,18 @@ if (SNOW) $('howto').textContent = 'Drop egg bombs on every bullseye, from the s
 // fold the quadcopter into a backpack: s = 0 flying, 1 stowed
 function pose(e, s) {
   if (!e || !e.copter) return;
-  const k = 1 - .55 * s, ks = 1 - .3 * s;
+  // first half: the arms fold in and the copter swings over the open pack; second half: it drops in and the lid shuts
+  const a = smooth(0, .5, s), b = smooth(.5, .88, s), k = 1 - .62 * a, ks = 1 - .3 * a;
   for (const p of e.parts) { p.o.position.x = p.x * k; p.o.position.z = p.z * k; p.o.scale.copy(p.sc).multiplyScalar(ks); }
-  e.copter.position.set(e.cBase.x, e.cBase.y + (.36 - e.cBase.y) * s, e.cBase.z + (-.3 - e.cBase.z) * s);
-  e.copter.rotation.x = -1.25 * s;
-  e.copter.scale.setScalar(1 - .5 * s);
+  const P = e.pack ? e.pack.position : V(e.cBase.x, .36, -.3), above = P.y + .7;
+  e.copter.position.set(e.cBase.x, e.cBase.y + (above - e.cBase.y) * a + (P.y - above) * b, e.cBase.z + (P.z - e.cBase.z) * a);
+  e.copter.rotation.x = -1.4 * a;
+  e.copter.scale.setScalar((1 - .55 * a) * (1 - .9 * b));
+  e.copter.visible = b < .97;
+  if (e.pack) {
+    e.pack.scale.setScalar(.55 * smooth(0, .22, s));
+    e.lid.rotation.x = 2.1 * smooth(.12, .4, s) * (1 - smooth(.86, 1, s));
+  }
 }
 function fallbackModel() {
   const g = new THREE.Group();
@@ -1796,9 +1817,9 @@ const ROOM_SCALE = .6;   // the chicken is drawn smaller indoors, in proportion 
 const foot = () => ((models[who] && models[who].foot) || 1.1) * (room ? ROOM_SCALE : 1);
 const onFoot = () => mode === 'stow' || mode === 'walk' || mode === 'unstow';
 function stowAmount() {
-  if (mode === 'stow') return smooth(.1, .9, modeT);
+  if (mode === 'stow') return smooth(.1, 1.35, modeT);
   if (mode === 'walk') return 1;
-  if (mode === 'unstow') return 1 - smooth(0, .7, modeT);
+  if (mode === 'unstow') return 1 - smooth(0, 1.05, modeT);
   return 0;
 }
 function spool() {
@@ -2060,7 +2081,7 @@ function groundStep(h, inp) {
   } else if (mode === 'stow' || mode === 'unstow') {
     vel.set(0, 0, 0);
     pos.y = groundH(pos.x, pos.z) + foot();
-    if (modeT >= .9) { mode = mode === 'stow' ? 'walk' : 'lift'; modeT = 0; updateModeUi(); }
+    if (modeT >= 1.4) { mode = mode === 'stow' ? 'walk' : 'lift'; modeT = 0; updateModeUi(); }
   } else if (mode === 'walk') {
     const want = warp ? 0 : inp.fwd * (inp.fwd > 0 ? 5.5 : 3) * (room ? .7 : 1);
     walkSpd += (want - walkSpd) * Math.min(1, 8 * h);
