@@ -1433,10 +1433,11 @@ function addModel(key, m) {
   }
   models[key] = entry;
 }
-// the jet pack: two red rocket tanks strapped to the chicken's back, nozzles pointing down past its tail
+// the jet pack: two red rocket tanks strapped to the chicken's back, nozzles pointing out behind its tail
 const jetSmoke = [];
 function buildJetPack(parent, cx) {
-  const g = new THREE.Group(); g.position.set(cx, .36, -.34); g.rotation.x = -.25; parent.add(g); g.visible = false;
+  // laid along the back with the nozzles aimed out behind (tipped a little down), so the flames stream out the back like a rocket
+  const g = new THREE.Group(); g.position.set(cx, .5, -.12); g.rotation.x = Math.PI / 2 - .22; parent.add(g); g.visible = false;
   const red = flat(0xe0342a), chrome = flat(0xdfe6ea, { shininess: 90, specular: 0xffffff }), black = flat(0x22262b), yolk = flat(0xffc21a);
   mk(new THREE.BoxGeometry(.3, .34, .12), chrome, 0, .02, .02, g);                                   // the harness plate between the tanks
   const bolt = new THREE.Shape(); [[.02, .1], [-.05, -.01], [0, -.01], [-.03, -.11], [.06, .02], [.01, .02]].forEach(([x, y], i) => i ? bolt.lineTo(x, y) : bolt.moveTo(x, y));
