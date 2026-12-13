@@ -33,7 +33,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#7fd0ff;color:var(--in
 #hud.on{display:block}
 #score{position:absolute;left:16px;top:8px;font-size:42px;line-height:1.1}
 #combo{position:absolute;left:18px;top:58px;font-size:24px;color:var(--yolk)}
-#wave{position:absolute;left:50%;top:10px;transform:translateX(-50%);font-size:30px;white-space:nowrap}
+#wave{position:absolute;left:50%;top:10px;transform:translateX(-50%);font-size:30px;white-space:nowrap;display:flex;align-items:center;gap:.28em}
+/* the little bullseye next to the count of targets left, in the targets' own ring colours (RINGS) */
+#waveIcon{width:.86em;height:.86em;flex:none;border-radius:50%;background:radial-gradient(circle closest-side,#ffc21a 0 18.5%,#e8412c 18.5% 40.7%,#fff 40.7% 63%,#e8412c 63% 83.3%,var(--ink) 83.3%);box-shadow:0 .1em 0 var(--ink)}
+#wave.clear #waveIcon,#wave.clear #waveLeft{display:none}
 #right{position:absolute;right:14px;top:12px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 #wind{display:flex;align-items:center;gap:6px;font-size:22px;white-space:nowrap}
 #wind svg{width:34px;height:34px;flex:none}
@@ -187,7 +190,7 @@ body.rec #pauseBtn{opacity:.22}
   <button id="pauseBtn" class="big" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.3" fill="#24160c"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.3" fill="#24160c"/></svg></button>
   <button id="camBtn" class="big" aria-label="Camera: Behind"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-2.5h6L17 7h3a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 7z" fill="none" stroke="#24160c" stroke-width="2.2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="#24160c" stroke-width="2.2"/></svg></button>
   <div id="combo" class="big ol"></div>
-  <div id="wave" class="big ol">Wave 1 · 8 targets left</div>
+  <div id="wave" class="big ol" aria-label="Wave 1, 8 targets left"><span id="waveNo">Wave 1</span><i id="waveIcon" aria-hidden="true"></i><span id="waveLeft">8</span></div>
   <div id="right"><canvas id="radar" width="256" height="256"></canvas><div id="wind" class="big ol"><svg viewBox="0 0 40 40" aria-hidden="true"><path id="windArrow" d="M20 3 L33 21 H24 V37 H16 V21 H7 Z" fill="#fff" stroke="#24160c" stroke-width="3" stroke-linejoin="round"/></svg><span id="windTxt">Calm</span></div></div>
   <div id="alt" class="big ol">Height 16 m</div>
   <div id="hint"></div>
@@ -3184,7 +3187,12 @@ function updateHud() {
   $('score').textContent = score.toLocaleString();
   $('combo').textContent = combo > 1 ? 'Combo ×' + combo : '';
   const left = targets.filter(t => t.active).length;
-  $('wave').textContent = left ? `Wave ${wave} · ${left} target${left > 1 ? 's' : ''} left` : 'All clear!';
+  // "Wave 3 ◎ 5": the wave, a bullseye and how many targets are left
+  const w = $('wave');
+  w.classList.toggle('clear', !left);
+  $('waveNo').textContent = left ? `Wave ${wave}` : 'All clear!';
+  $('waveLeft').textContent = left;
+  w.setAttribute('aria-label', left ? `Wave ${wave}, ${left} target${left > 1 ? 's' : ''} left` : 'All clear!');
 }
 
 // ------------------------------------------------------------ simulation
