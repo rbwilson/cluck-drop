@@ -36,7 +36,7 @@ On a phone or tablet, use the on-screen stick and the climb, descend and EGG but
 
 Land and the copter packs away: the arms fold in, a canvas backpack's lid flips open, the copter drops inside and the lid shuts. Taking off runs it in reverse. Cluck, Midnight and Rusty all wear the pack, a small one lying flat on the back.
 
-Pick a **Ride** on the menu: the quadcopter, or a **jet pack**, twin red rocket tanks strapped to the chicken's back with flames that grow as you speed up and a smoke trail. The jet pack is the fastest ride but slides wide in the turns, and it roars. Link straight to it with `?drone=jet`.
+Pick a **Ride** on the menu: the quadcopter, or a **jet pack**, twin red rocket tanks strapped to the chicken's back with flames that grow as you speed up and a smoke trail. The jet pack is the fastest ride but slides wide in the turns, and it roars. Or take the **stunt plane**: a fat little red-and-cream prop plane with the chicken in its open cockpit. It's always cruising (up and down set the speed), turns tight, and its eggs drop nearly straight down, so it's as easy to aim as the copter. Link straight to a ride with `?drone=jet` or `?drone=plane`.
 
 ## Recording a video
 

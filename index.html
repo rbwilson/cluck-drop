@@ -231,6 +231,7 @@ body.rec #pauseBtn{opacity:.22}
     <div id="drones" role="radiogroup" aria-labelledby="droneTitle">
       <button class="who drone" role="radio" aria-checked="true" data-d="quad">Quadcopter</button>
       <button class="who drone" role="radio" aria-checked="false" data-d="jet">Jet pack</button>
+      <button class="who drone" role="radio" aria-checked="false" data-d="plane">Stunt plane</button>
     </div>
     <p id="droneNote"></p>
     <h2 id="lvlTitle" class="big">Level</h2>
@@ -1376,10 +1377,11 @@ const WHO = {
 };
 const NAMES = { classic: 'Cluck', silkie: 'Midnight', rooster: 'Rusty' };
 // what the chicken flies with: the quadcopter, or a jet pack (faster, but it drifts in the turns). ?drone=jet picks one from a link
-const DRONES = { quad: 'Four rotors · steady and easy to aim', jet: 'Twin rockets · the fastest ride, but it drifts in the turns' };
+const DRONES = { quad: 'Four rotors · steady and easy to aim', jet: 'Twin rockets · the fastest ride, but it drifts in the turns',
+  plane: 'Little prop plane · always cruising, turns tight, eggs drop straight down' };
 let drone = DRONES[store.get('drone')] ? store.get('drone') : 'quad';
 { const q = new URLSearchParams(location.search).get('drone'); if (DRONES[q]) drone = q; }
-const JET = () => drone === 'jet';
+const JET = () => drone === 'jet', PLANE = () => drone === 'plane';
 let who = 'classic';
 try { const w = localStorage.getItem('cluckdrop-character'); if (w && WHO[w]) who = w; } catch (e) {}
 function addModel(key, m) {
@@ -1432,6 +1434,7 @@ function addModel(key, m) {
     mk(new THREE.BoxGeometry(.1, .08, .04), brass, 0, -.18, -.48, lid);
     entry.pack = pk; entry.lid = lid; pk.scale.setScalar(0);
     entry.jet = buildJetPack(copter.parent, entry.cBase.x);
+    entry.plane = buildPlane(copter.parent, entry.cBase.x);
   }
   models[key] = entry;
 }
@@ -1472,15 +1475,63 @@ function stepJet(dt, e, sp) {
     f.scale.set(1 + Math.sin(clock * 37 + i) * .12, Math.max(.01, thrust * (1 + Math.sin(clock * 53 + i * 2) * .18)), 1 + Math.sin(clock * 41 + i) * .12);
   });
   // a trail of smoke puffs behind the nozzles
-  if (thrust > .3 && state !== 'menu' && Math.random() < dt * 30) {
-    let p = jetSmoke.find(q => q.life <= 0);
-    if (!p && jetSmoke.length < 40) { p = { m: mk(new THREE.IcosahedronGeometry(.22, 0), flat(0xeeeeee, { transparent: true, opacity: .5, depthWrite: false })), life: 0 }; jetSmoke.push(p); }
-    if (p) { e.jet.flames[Math.random() < .5 ? 0 : 1].getWorldPosition(p.m.position); p.m.position.y -= 1.6 * thrust; p.life = 1; p.m.visible = true; p.m.scale.setScalar(.6); }
-  }
+  if (thrust > .3 && state !== 'menu' && Math.random() < dt * 30) { const at = e.jet.flames[Math.random() < .5 ? 0 : 1].getWorldPosition(V(0, 0, 0)); at.y -= 1.6 * thrust; puff(at, .6); }
+}
+function puff(at, size) {   // a small smoke puff that drifts up and fades (stepSmoke moves them)
+  let p = jetSmoke.find(q => q.life <= 0);
+  if (!p && jetSmoke.length < 40) { p = { m: mk(new THREE.IcosahedronGeometry(.22, 0), flat(0xeeeeee, { transparent: true, opacity: .5, depthWrite: false })), life: 0 }; jetSmoke.push(p); }
+  if (p) { p.m.position.copy(at); p.life = 1; p.m.visible = true; p.m.scale.setScalar(size); }
+}
+function stepSmoke(dt) {
   for (const p of jetSmoke) if (p.life > 0) {
     p.life -= dt * 1.4; p.m.position.y += dt * .6; p.m.scale.multiplyScalar(1 + dt * .9); p.m.material.opacity = .45 * Math.max(0, p.life);
     if (p.life <= 0) p.m.visible = false;
   }
+}
+// the stunt plane: a fat little red-and-cream prop plane with the chicken sitting in its open cockpit
+function buildPlane(parent, cx) {
+  const g = new THREE.Group(); g.position.set(cx, 0, 0); parent.add(g); g.visible = false;
+  const red = flat(0xd9362b), cream = flat(0xfff1d0), wood = flat(0x9a6232), black = flat(0x22262b), yolk = flat(0xffc21a);
+  const glass = new THREE.MeshPhongMaterial({ color: 0xbfe8ff, transparent: true, opacity: .45, shininess: 90, side: THREE.DoubleSide, depthWrite: false });
+  const body = new THREE.Group(); body.position.y = -.27; g.add(body);
+  // fuselage: a fat lofted teardrop, red on top and cream underneath, with an open cockpit where the chicken sits
+  mk(loft([[1.02, .22, .22, 0], [.75, .3, .3, 0], [.2, .33, .32, 0], [-.4, .27, .26, .03], [-.9, .14, .14, .08], [-1.15, .05, .06, .1]], 12, 0xd9362b, 0xfff1d0), flat(0xffffff, { vertexColors: true, side: THREE.DoubleSide }), 0, 0, 0, body);
+  mk(new THREE.TorusGeometry(.3, .04, 6, 14), black, 0, .27, .05, body).rotation.x = Math.PI / 2;   // cockpit rim
+  const ws = mk(new THREE.CylinderGeometry(.26, .26, .2, 10, 1, true, -.9, 1.8), glass, 0, .42, .42, body); ws.rotation.x = -.35;   // windscreen
+  // the nose: cream cowling, red spinner and a two-blade wooden propeller
+  mk(new THREE.CylinderGeometry(.23, .26, .16, 12), cream, 0, 0, 1.06, body).rotation.x = Math.PI / 2;
+  const prop = new THREE.Group(); prop.position.set(0, 0, 1.17); body.add(prop);
+  mk(new THREE.ConeGeometry(.1, .2, 10), red, 0, 0, .07, prop).rotation.x = Math.PI / 2;
+  for (const s2 of [1, -1]) { const bl = mk(B3(.09, .48, .03), wood, 0, s2 * .26, 0, prop); bl.rotation.y = s2 * .25; }
+  mk(new THREE.CircleGeometry(.5, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .14, depthWrite: false, side: THREE.DoubleSide }), 0, 0, 1.15, body);   // the blur of the spinning blades
+  // wings with cream tips and a cream stripe, a little dihedral; struts and wheels underneath
+  for (const sd of [1, -1]) {
+    mk(B3(1.25, .06, .46), red, sd * .82, -.12, .18, body).rotation.z = sd * .06;
+    mk(B3(.24, .065, .47), cream, sd * 1.36, -.085, .18, body).rotation.z = sd * .06;
+    mk(B3(.12, .066, .47), cream, sd * .55, -.105, .18, body).rotation.z = sd * .06;
+    mk(B3(.04, .3, .04), black, sd * .18, -.36, .45, body).rotation.z = sd * -.3;
+    mk(new THREE.CylinderGeometry(.11, .11, .07, 12), black, sd * .26, -.5, .45, body).rotation.z = Math.PI / 2;
+    mk(new THREE.CylinderGeometry(.04, .04, .075, 8), cream, sd * .26, -.5, .45, body).rotation.z = Math.PI / 2;
+    mk(B3(.4, .04, .2), red, sd * .25, .07, -1.0, body);                                                 // tailplane
+  }
+  const finS = new THREE.Shape(); [[.08, 0], [-.24, 0], [-.2, .36], [-.05, .38]].forEach(([x, y], i) => i ? finS.lineTo(x, y) : finS.moveTo(x, y));
+  mk(new THREE.ExtrudeGeometry(finS, { depth: .035, bevelEnabled: false }).translate(0, 0, -.0175).rotateY(-Math.PI / 2), cream, 0, .08, -.95, body);
+  // the logo on the fin: a yellow chicken foot, on both sides
+  for (const sd of [1, -1]) for (const a of [-.5, 0, .5]) { const t = mk(B3(.012, .13, .028), yolk, sd * .022, .26, -1.07, body); t.rotation.x = a; t.position.z += Math.sin(a) * .05; }
+  mk(B3(.03, .12, .03), black, 0, -.12, -1.07, body).rotation.x = .5;                                     // tail skid
+  return { g, prop, body };
+}
+function stepPlane(dt, e, sp, s) {
+  if (!e || !e.plane) return;
+  const on = PLANE();
+  e.plane.g.visible = on && s < .97;
+  if (!on) return;
+  // packing away: it shrinks into the backpack just like the copter
+  const a = smooth(0, .88, s), P = e.pack ? e.pack.position : V(0, .44, -.16);
+  e.plane.g.scale.setScalar(1 - .95 * a);
+  e.plane.g.position.set(P.x * a, P.y * a, P.z * a);
+  e.plane.prop.rotation.z += (14 + Math.hypot(vel.x, vel.z) * 2.2) * dt * sp;
+  if (sp > .5 && state !== 'menu' && Math.random() < dt * 7) puff(e.plane.body.localToWorld(V(.2, -.1, .7)), .35);
 }
 function pickDrone(key) {
   drone = DRONES[key] ? key : 'quad';
@@ -1534,6 +1585,11 @@ if (SNOW || ISLE) $('tips').innerHTML = (SNOW ? ['🎯|Hit dead centre in a row 
 function pose(e, s) {
   if (!e || !e.copter) return;
   if (JET()) { e.copter.visible = false; if (e.pack) e.pack.scale.setScalar(0); return; }
+  if (PLANE()) {   // no copter: the plane folds into the same backpack (see stepPlane)
+    e.copter.visible = false;
+    if (e.pack) { e.pack.scale.setScalar(.32 * smooth(.3, .6, s)); e.lid.rotation.x = 2.1 * smooth(.4, .6, s) * (1 - smooth(.86, 1, s)); }
+    return;
+  }
   // first half: the arms fold in and the copter swings over the open pack; second half: it drops in and the lid shuts
   const a = smooth(0, .5, s), b = smooth(.5, .88, s), k = 1 - .62 * a, ks = 1 - .3 * a;
   for (const p of e.parts) { p.o.position.x = p.x * k; p.o.position.z = p.z * k; p.o.scale.copy(p.sc).multiplyScalar(ks); }
@@ -2945,6 +3001,8 @@ function readInput() {
   };
 }
 
+// eggs from the plane keep only part of its speed, so they land close under it (the aim dots use the same rule)
+const eggVel = () => { const v = vel.clone().add(V(0, -1.5, 0)); if (PLANE()) { v.x *= .35; v.z *= .35; } return v; };
 function dropEgg() {
   if (state !== 'play' || paused || cooldown > 0) return;
   if (mode !== 'fly') return;  // no eggs while landing, on the ground or taking off
@@ -2953,7 +3011,7 @@ function dropEgg() {
   const m = mk(eggG, golden ? goldM : eggM);
   const start = rig.localToWorld(V(0, -1.3, 0));
   m.position.copy(start);
-  eggs.push({ m, v: vel.clone().add(V(0, -1.5, 0)), golden, spin: rand(-6, 6) });
+  eggs.push({ m, v: eggVel(), golden, spin: rand(-6, 6) });
   cluck();
   tilt.position.y = .25;
 }
@@ -3153,11 +3211,18 @@ function groundStep(h, inp) {
 let throttle0 = 0;
 function flyStep(h, inp) {
   const J = JET() && state === 'play';   // the jet pack: more push and less drag (so it's faster and slides wide in a turn), turns a little slower
-  heading += inp.turn * (J ? 1.55 : 1.8) * h;
+  const PL = PLANE() && state === 'play';   // the plane: always cruising forward (up/down set the speed), turns tight, no sliding
+  heading += inp.turn * (J ? 1.55 : PL ? 2 : 1.8) * h;
   F.set(Math.sin(heading), 0, Math.cos(heading));
   R.set(-Math.cos(heading), 0, Math.sin(heading));
-  vel.x += F.x * inp.fwd * (J ? 31 : 26) * h; vel.z += F.z * inp.fwd * (J ? 31 : 26) * h;
-  const drag = Math.exp(-(J ? 1.35 : 1.6) * h); vel.x *= drag; vel.z *= drag;
+  if (PL) {
+    const s0 = Math.max(0, vel.x * F.x + vel.z * F.z), want = inp.fwd >= 0 ? 10 + inp.fwd * 9 : 10 + inp.fwd * 4.5;
+    const s1 = s0 + (want - s0) * Math.min(1, 1.6 * h);
+    vel.x = F.x * s1; vel.z = F.z * s1;
+  } else {
+    vel.x += F.x * inp.fwd * (J ? 31 : 26) * h; vel.z += F.z * inp.fwd * (J ? 31 : 26) * h;
+    const drag = Math.exp(-(J ? 1.35 : 1.6) * h); vel.x *= drag; vel.z *= drag;
+  }
   vel.y += (inp.lift * (J ? 13 : 11) - vel.y) * Math.min(1, 4 * h);
   if (J && inp.fwd > .5 && throttle0 <= .5) { boom(.12); tone(160, 60, .45, 'sawtooth', .06); }   // whoosh as the rockets open up
   throttle0 = inp.fwd;
@@ -3173,11 +3238,12 @@ function flyStep(h, inp) {
   }
   const spd = Math.hypot(vel.x, vel.z);
   pitch += (inp.fwd * .3 - pitch) * Math.min(1, 5 * h);
-  roll += (-inp.turn * .38 * clamp(spd / 8, .3, 1) - roll) * Math.min(1, 5 * h);
+  roll += (-inp.turn * (PL ? .7 : .38) * clamp(spd / 8, .3, 1) - roll) * Math.min(1, 5 * h);
+  if (PL) pitch += (-vel.y * .04 - pitch) * Math.min(1, 5 * h);   // nose up when climbing, down in a dive
 }
 
 function predict() {
-  const p = rig.localToWorld(V(0, -1.3, 0)), v = vel.clone().add(V(0, -1.5, 0)), arr = dotGeo.attributes.position.array;
+  const p = rig.localToWorld(V(0, -1.3, 0)), v = eggVel(), arr = dotGeo.attributes.position.array;
   const dt = 1 / 30;
   let n = 0, hitPad = false;
   for (let i = 0; i < 400; i++) {
@@ -3258,7 +3324,7 @@ function frame(now) {
   tilt.rotation.set(pitch, 0, roll + Math.sin(gait) * .07 * stride);
   tilt.position.y *= Math.exp(-8 * dt);
   for (const p of props) p.o.rotation.y += p.dir * 45 * dt * sp;
-  stepJet(dt, e, sp);
+  stepJet(dt, e, sp); stepPlane(dt, e, sp, st); stepSmoke(dt);
   flapT = Math.max(0, flapT - dt);
   for (const w of wings) w.o.rotation.z = onFoot() ? -w.s * (flapT > 0 ? .5 * Math.abs(Math.sin(clock * 24)) : 0) : -w.s * (.15 + .35 * Math.sin(clock * 14));
   if (e) {
@@ -3268,7 +3334,7 @@ function frame(now) {
     if (e.legs) for (const l of e.legs) {
       const want = (1 - sk) * Math.sin(gait + l.ph) * .65 * stride + sk * (1 + Math.sin(clock * (5 + 4 * stride) + l.ph) * .45);
       l.o.rotation.x += (want - l.o.rotation.x) * Math.min(1, 14 * dt);
-      l.o.visible = sk < .5;   // out of its depth the legs are under the water: hide them
+      l.o.visible = sk < .5 && !(PLANE() && st < .5);   // out of its depth the legs are under the water, and in the plane they're in the cockpit
     }
     if (e.chick) e.chick.position.y = e.chickY + Math.abs(Math.sin(gait)) * .03 * stride;
   }
@@ -3279,7 +3345,8 @@ function frame(now) {
   shadowMat.opacity = clamp(.45 - agl * .005, .15, .45) * (1 - (onFoot() ? swimK(pos.x, pos.z) : 0));
   if (humGain) humGain.gain.value = (state === 'play' ? .02 + Math.hypot(vel.x, vel.z) * .002 : .012) * sp;
   if (hum) {   // rotors hum; rockets roar lower and rougher
-    if (JET()) { if (hum.type !== 'square') hum.type = 'square'; hum.frequency.value = 48 + Math.hypot(vel.x, vel.z) * 2.2 + Math.abs(vel.y) * 1.5 + Math.random() * 6; }
+    if (PLANE()) { if (hum.type !== 'square') hum.type = 'square'; hum.frequency.value = 38 + Math.hypot(vel.x, vel.z) * 3 + Math.abs(vel.y) * 1.5; }   // putt-putt
+    else if (JET()) { if (hum.type !== 'square') hum.type = 'square'; hum.frequency.value = 48 + Math.hypot(vel.x, vel.z) * 2.2 + Math.abs(vel.y) * 1.5 + Math.random() * 6; }
     else { if (hum.type !== 'sawtooth') hum.type = 'sawtooth'; hum.frequency.value = 80 + Math.hypot(vel.x, vel.z) * 3 + Math.abs(vel.y) * 2; }
   }
 
@@ -3357,7 +3424,7 @@ function frame(now) {
     $('windArrow').setAttribute('transform', `rotate(${deg.toFixed(1)} 20 20)`);
     $('windTxt').textContent = windNow < .8 ? 'Calm' : `Wind ${Math.round(windNow)} m/s`;
     const inB = buildingAt(pos.x, pos.z);
-    $('alt').textContent = mode === 'fly' ? `Height ${Math.round(agl)} m` : mode === 'land' ? 'Landing…' : mode === 'stow' ? (JET() ? 'Rockets off' : 'Packing up the copter') : mode === 'unstow' ? (JET() ? 'Ignition!' : 'Rotors up!') : mode === 'lift' ? 'Taking off' : room ? room.label : inB ? (inB.name === 'Home' ? 'Home sweet home' : 'In the ' + inB.name.toLowerCase()) : 'On foot';
+    $('alt').textContent = mode === 'fly' ? `Height ${Math.round(agl)} m` : mode === 'land' ? 'Landing…' : mode === 'stow' ? (JET() ? 'Rockets off' : PLANE() ? 'Folding the wings' : 'Packing up the copter') : mode === 'unstow' ? (JET() ? 'Ignition!' : PLANE() ? 'Contact!' : 'Rotors up!') : mode === 'lift' ? 'Taking off' : room ? room.label : inB ? (inB.name === 'Home' ? 'Home sweet home' : 'In the ' + inB.name.toLowerCase()) : 'On foot';
   }
   renderer.render(scene, camera);
 }
