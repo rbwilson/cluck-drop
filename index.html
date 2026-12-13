@@ -230,6 +230,7 @@ body.rec #pauseBtn{opacity:.22}
     <h2 id="droneTitle" class="big">Ride</h2>
     <div id="drones" role="radiogroup" aria-labelledby="droneTitle">
       <button class="who drone" role="radio" aria-checked="true" data-d="quad">Quadcopter</button>
+      <button class="who drone" role="radio" aria-checked="false" data-d="balloons">Balloons</button>
       <button class="who drone" role="radio" aria-checked="false" data-d="jet">Jet pack</button>
       <button class="who drone" role="radio" aria-checked="false" data-d="plane">Stunt plane</button>
     </div>
@@ -1377,11 +1378,11 @@ const WHO = {
 };
 const NAMES = { classic: 'Cluck', silkie: 'Midnight', rooster: 'Rusty' };
 // what the chicken flies with: the quadcopter, or a jet pack (faster, but it drifts in the turns). ?drone=jet picks one from a link
-const DRONES = { quad: 'Four rotors · steady and easy to aim', jet: 'Twin rockets · the fastest ride, but it drifts in the turns',
+const DRONES = { quad: 'Four rotors · steady and easy to aim', balloons: 'A bunch of party balloons · floats and steers just like the copter', jet: 'Twin rockets · the fastest ride, but it drifts in the turns',
   plane: 'Little prop plane · always cruising, turns tight, eggs drop straight down' };
 let drone = DRONES[store.get('drone')] ? store.get('drone') : 'quad';
 { const q = new URLSearchParams(location.search).get('drone'); if (DRONES[q]) drone = q; }
-const JET = () => drone === 'jet', PLANE = () => drone === 'plane';
+const JET = () => drone === 'jet', PLANE = () => drone === 'plane', BAL = () => drone === 'balloons';
 let who = 'classic';
 try { const w = localStorage.getItem('cluckdrop-character'); if (w && WHO[w]) who = w; } catch (e) {}
 function addModel(key, m) {
@@ -1435,6 +1436,7 @@ function addModel(key, m) {
     entry.pack = pk; entry.lid = lid; pk.scale.setScalar(0);
     entry.jet = buildJetPack(copter.parent, entry.cBase.x);
     entry.plane = buildPlane(copter.parent, entry.cBase.x);
+    entry.bal = buildBalloons(copter.parent, entry.cBase.x);
   }
   models[key] = entry;
 }
@@ -1521,6 +1523,51 @@ function buildPlane(parent, cx) {
   mk(B3(.03, .12, .03), black, 0, -.12, -1.07, body).rotation.x = .5;                                     // tail skid
   return { g, prop, body };
 }
+// the balloon bunch: shiny party balloons in every colour, tied by strings to a harness on the chicken's back
+const BAL_COLS = [0xff4757, 0xffc312, 0x1e90ff, 0x2ed573, 0xff6bcb, 0xff8c1a, 0x9b59ff, 0x18dcff, 0xffe14d];
+function buildBalloons(parent, cx) {
+  const g = new THREE.Group(); g.position.set(cx, .5, -.08); parent.add(g); g.visible = false;
+  const ball = new THREE.SphereGeometry(.3, 14, 10); ball.scale(1, 1.18, 1);
+  const knot = new THREE.ConeGeometry(.05, .08, 6), shine = new THREE.SphereGeometry(.06, 6, 4), white = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .75 });
+  const spots = [[0, 1.72, 0]];   // a bouquet: one on top, a ring of five, and three tucked in lower down
+  for (let k = 0; k < 5; k++) spots.push([Math.cos(k * 1.257) * .5, 1.42 + (k % 2) * .08, Math.sin(k * 1.257) * .5]);
+  for (let k = 0; k < 3; k++) spots.push([Math.cos(k * 2.09 + .6) * .28, 1.12, Math.sin(k * 2.09 + .6) * .28]);
+  const balls = spots.map(([x, y, z], i) => {
+    const b = new THREE.Group(); b.position.set(x, y, z); g.add(b);
+    const m = flat(BAL_COLS[i % BAL_COLS.length], { shininess: 80, specular: 0xffffff });
+    mk(ball, m, 0, 0, 0, b);
+    mk(knot, m, 0, -.37, 0, b).rotation.x = Math.PI;
+    mk(shine, white, -.12, .14, .22, b);
+    return { b, x, y, z, ph: rand(0, 6.3) };
+  });
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(balls.length * 6), 3));
+  const strings = new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0xf5f5f5 })); g.add(strings);
+  mk(B3(.16, .08, .16), flat(0x6e4622), 0, 0, 0, g);   // the knot of strings on the harness
+  return { g, balls, strings, s0: 0 };
+}
+function stepBalloons(dt, e, sp, s) {
+  if (!e || !e.bal) return;
+  const on = BAL(), B = e.bal;
+  B.g.visible = on && s < .97;
+  if (!on) return;
+  // landing lets the air out (with a squeak) and they tuck into the backpack; taking off puffs them back up
+  if (s > .02 && B.s0 <= .02 && state === 'play') tone(1100, 260, .7, 'sine', .05);
+  if (s < .98 && B.s0 >= .98 && state === 'play') { tone(300, 900, .25, 'sine', .05); tone(320, 950, .25, 'sine', .05, .3); tone(340, 1000, .25, 'sine', .05, .6); }
+  B.s0 = s;
+  const full = 1 - smooth(0, .7, s), fwd = vel.x * Math.sin(heading) + vel.z * Math.cos(heading);
+  B.g.rotation.x = -clamp(fwd * .03, -.3, .45) * full;   // the bunch trails back as it flies
+  const arr = B.strings.geometry.attributes.position.array;
+  B.balls.forEach((o, i) => {
+    const bob = Math.sin(clock * 1.7 + o.ph) * .05, sway = Math.sin(clock * 1.3 + o.ph * 2) * .05;
+    o.b.position.set((o.x + sway) * full, (o.y + bob) * full + .2 * (1 - full), o.z * full);
+    o.b.scale.setScalar(Math.max(.01, full));
+    o.b.rotation.z = sway;
+    arr[i * 6] = 0; arr[i * 6 + 1] = 0; arr[i * 6 + 2] = 0;
+    arr[i * 6 + 3] = o.b.position.x; arr[i * 6 + 4] = o.b.position.y - .4 * full; arr[i * 6 + 5] = o.b.position.z;
+  });
+  B.strings.geometry.attributes.position.needsUpdate = true;
+  B.strings.visible = full > .05;
+}
 function stepPlane(dt, e, sp, s) {
   if (!e || !e.plane) return;
   const on = PLANE();
@@ -1585,7 +1632,7 @@ if (SNOW || ISLE) $('tips').innerHTML = (SNOW ? ['🎯|Hit dead centre in a row 
 function pose(e, s) {
   if (!e || !e.copter) return;
   if (JET()) { e.copter.visible = false; if (e.pack) e.pack.scale.setScalar(0); return; }
-  if (PLANE()) {   // no copter: the plane folds into the same backpack (see stepPlane)
+  if (PLANE() || BAL()) {   // no copter: the plane or the balloons fold into the same backpack (see stepPlane, stepBalloons)
     e.copter.visible = false;
     if (e.pack) { e.pack.scale.setScalar(.32 * smooth(.3, .6, s)); e.lid.rotation.x = 2.1 * smooth(.4, .6, s) * (1 - smooth(.86, 1, s)); }
     return;
@@ -3324,7 +3371,7 @@ function frame(now) {
   tilt.rotation.set(pitch, 0, roll + Math.sin(gait) * .07 * stride);
   tilt.position.y *= Math.exp(-8 * dt);
   for (const p of props) p.o.rotation.y += p.dir * 45 * dt * sp;
-  stepJet(dt, e, sp); stepPlane(dt, e, sp, st); stepSmoke(dt);
+  stepJet(dt, e, sp); stepPlane(dt, e, sp, st); stepBalloons(dt, e, sp, st); stepSmoke(dt);
   flapT = Math.max(0, flapT - dt);
   for (const w of wings) w.o.rotation.z = onFoot() ? -w.s * (flapT > 0 ? .5 * Math.abs(Math.sin(clock * 24)) : 0) : -w.s * (.15 + .35 * Math.sin(clock * 14));
   if (e) {
@@ -3343,7 +3390,7 @@ function frame(now) {
   blob.position.set(pos.x, gy + .08, pos.z);
   blob.scale.setScalar(clamp(3.2 - agl * .03, 1.2, 3.2) * (1 - .55 * st) * (room ? ROOM_SCALE : 1));
   shadowMat.opacity = clamp(.45 - agl * .005, .15, .45) * (1 - (onFoot() ? swimK(pos.x, pos.z) : 0));
-  if (humGain) humGain.gain.value = (state === 'play' ? .02 + Math.hypot(vel.x, vel.z) * .002 : .012) * sp;
+  if (humGain) humGain.gain.value = (state === 'play' ? .02 + Math.hypot(vel.x, vel.z) * .002 : .012) * sp * (BAL() ? .15 : 1);   // balloons are nearly silent
   if (hum) {   // rotors hum; rockets roar lower and rougher
     if (PLANE()) { if (hum.type !== 'square') hum.type = 'square'; hum.frequency.value = 38 + Math.hypot(vel.x, vel.z) * 3 + Math.abs(vel.y) * 1.5; }   // putt-putt
     else if (JET()) { if (hum.type !== 'square') hum.type = 'square'; hum.frequency.value = 48 + Math.hypot(vel.x, vel.z) * 2.2 + Math.abs(vel.y) * 1.5 + Math.random() * 6; }
@@ -3424,7 +3471,7 @@ function frame(now) {
     $('windArrow').setAttribute('transform', `rotate(${deg.toFixed(1)} 20 20)`);
     $('windTxt').textContent = windNow < .8 ? 'Calm' : `Wind ${Math.round(windNow)} m/s`;
     const inB = buildingAt(pos.x, pos.z);
-    $('alt').textContent = mode === 'fly' ? `Height ${Math.round(agl)} m` : mode === 'land' ? 'Landing…' : mode === 'stow' ? (JET() ? 'Rockets off' : PLANE() ? 'Folding the wings' : 'Packing up the copter') : mode === 'unstow' ? (JET() ? 'Ignition!' : PLANE() ? 'Contact!' : 'Rotors up!') : mode === 'lift' ? 'Taking off' : room ? room.label : inB ? (inB.name === 'Home' ? 'Home sweet home' : 'In the ' + inB.name.toLowerCase()) : 'On foot';
+    $('alt').textContent = mode === 'fly' ? `Height ${Math.round(agl)} m` : mode === 'land' ? 'Landing…' : mode === 'stow' ? (JET() ? 'Rockets off' : PLANE() ? 'Folding the wings' : BAL() ? 'Letting the air out' : 'Packing up the copter') : mode === 'unstow' ? (JET() ? 'Ignition!' : PLANE() ? 'Contact!' : BAL() ? 'Puff, puff, puff!' : 'Rotors up!') : mode === 'lift' ? 'Taking off' : room ? room.label : inB ? (inB.name === 'Home' ? 'Home sweet home' : 'In the ' + inB.name.toLowerCase()) : 'On foot';
   }
   renderer.render(scene, camera);
 }
