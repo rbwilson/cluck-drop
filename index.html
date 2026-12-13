@@ -72,14 +72,14 @@ button{touch-action:manipulation;font:400 26px 'Lilita One',Impact,sans-serif;co
 button:active{transform:translateY(4px);box-shadow:0 2px 0 var(--ink)}
 button:focus-visible{outline:4px solid #fff;outline-offset:3px}
 button:disabled{opacity:.6}
-#pickTitle,#lvlTitle{font-size:15px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px;color:var(--ink);opacity:.7}
-#lvls{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:0 0 6px}
+#pickTitle,#lvlTitle,#droneTitle{font-size:15px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px;color:var(--ink);opacity:.7}
+#lvls,#drones{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:0 0 6px}
 #lvlNote{font-size:14px;margin:0 0 12px;min-height:1.4em}
 .lvl:disabled{opacity:.55}
 #pick{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:0 0 6px}
 .who{font-size:20px;padding:6px 18px;min-height:48px;background:#fff;box-shadow:0 4px 0 var(--ink)}
 .who[aria-checked=true]{background:var(--yolk)}
-#whoNote{font-size:14px;margin:0 0 12px;min-height:1.4em}
+#whoNote,#droneNote{font-size:14px;margin:0 0 12px;min-height:1.4em}
 .note{font-size:13px;margin:10px 0 0;opacity:.75}
 #touch{position:fixed;inset:0;pointer-events:none;display:none}
 #touch.on{display:block}
@@ -139,11 +139,11 @@ button:disabled{opacity:.6}
   #title span{margin-top:4px}
   #menu .card{padding:14px 14px 12px;border-radius:18px;box-shadow:0 6px 0 var(--ink)}
   #tagline{font-size:16px;margin-bottom:10px}
-  #pickTitle,#lvlTitle{font-size:12px;margin-bottom:6px}
-  #pick,#lvls{gap:8px}
+  #pickTitle,#lvlTitle,#droneTitle{font-size:12px;margin-bottom:6px}
+  #pick,#lvls,#drones{gap:8px}
   #pick{flex-wrap:nowrap}
   #menu .who{font-size:17px;min-height:42px;padding:4px 12px}
-  #whoNote,#lvlNote{font-size:13px;margin-bottom:10px}
+  #whoNote,#lvlNote,#droneNote{font-size:13px;margin-bottom:10px}
   #menu #start{font-size:24px;min-height:50px;padding:6px 34px}
   #tips{font-size:13px}
   #credit{font-size:12px}
@@ -156,7 +156,7 @@ button:disabled{opacity:.6}
   #menu .card p{font-size:13px;line-height:1.3}
   #tagline{margin-bottom:8px}
   #pickTitle,#lvlTitle{font-size:11px;margin-bottom:5px}
-  #pick,#lvls{gap:8px;flex-wrap:nowrap}
+  #pick,#lvls,#drones{gap:8px;flex-wrap:nowrap}
   #menu button{font-size:20px;min-height:40px;padding:4px 24px}
   #menu .who{font-size:16px;min-height:36px;padding:3px 12px}
   #whoNote,#lvlNote{margin-bottom:8px}
@@ -225,6 +225,12 @@ body.rec #pauseBtn{opacity:.22}
       <button class="who" role="radio" aria-checked="false" data-c="rooster">Rusty</button>
     </div>
     <p id="whoNote">White hen · leather aviator cap</p>
+    <h2 id="droneTitle" class="big">Ride</h2>
+    <div id="drones" role="radiogroup" aria-labelledby="droneTitle">
+      <button class="who drone" role="radio" aria-checked="true" data-d="quad">Quadcopter</button>
+      <button class="who drone" role="radio" aria-checked="false" data-d="jet">Jet pack</button>
+    </div>
+    <p id="droneNote"></p>
     <h2 id="lvlTitle" class="big">Level</h2>
     <div id="lvls" role="radiogroup" aria-labelledby="lvlTitle">
       <button class="who lvl" role="radio" aria-checked="true" data-l="farm">Farm</button>
@@ -1367,6 +1373,11 @@ const WHO = {
   rooster: 'Brown rooster · big red comb · aviator shades',
 };
 const NAMES = { classic: 'Cluck', silkie: 'Midnight', rooster: 'Rusty' };
+// what the chicken flies with: the quadcopter, or a jet pack (faster, but it drifts in the turns). ?drone=jet picks one from a link
+const DRONES = { quad: 'Four rotors · steady and easy to aim', jet: 'Twin rockets · the fastest ride, but it drifts in the turns' };
+let drone = DRONES[store.get('drone')] ? store.get('drone') : 'quad';
+{ const q = new URLSearchParams(location.search).get('drone'); if (DRONES[q]) drone = q; }
+const JET = () => drone === 'jet';
 let who = 'classic';
 try { const w = localStorage.getItem('cluckdrop-character'); if (w && WHO[w]) who = w; } catch (e) {}
 function addModel(key, m) {
@@ -1418,9 +1429,64 @@ function addModel(key, m) {
     mk(new THREE.BoxGeometry(.7, .26, .05), dark, 0, -.1, -.45, lid);
     mk(new THREE.BoxGeometry(.1, .08, .04), brass, 0, -.18, -.48, lid);
     entry.pack = pk; entry.lid = lid; pk.scale.setScalar(0);
+    entry.jet = buildJetPack(copter.parent, entry.cBase.x);
   }
   models[key] = entry;
 }
+// the jet pack: two red rocket tanks strapped to the chicken's back, nozzles pointing down past its tail
+const jetSmoke = [];
+function buildJetPack(parent, cx) {
+  const g = new THREE.Group(); g.position.set(cx, .36, -.34); g.rotation.x = -.25; parent.add(g); g.visible = false;
+  const red = flat(0xe0342a), chrome = flat(0xdfe6ea, { shininess: 90, specular: 0xffffff }), black = flat(0x22262b), yolk = flat(0xffc21a);
+  mk(new THREE.BoxGeometry(.3, .34, .12), chrome, 0, .02, .02, g);                                   // the harness plate between the tanks
+  const bolt = new THREE.Shape(); [[.02, .1], [-.05, -.01], [0, -.01], [-.03, -.11], [.06, .02], [.01, .02]].forEach(([x, y], i) => i ? bolt.lineTo(x, y) : bolt.moveTo(x, y));
+  mk(new THREE.ShapeGeometry(bolt), yolk, 0, .03, -.045, g).rotation.y = Math.PI;                    // a lightning bolt on the back
+  const flames = [];
+  for (const sx of [-.17, .17]) {
+    mk(new THREE.CylinderGeometry(.1, .1, .42, 10), red, sx, 0, 0, g);
+    mk(new THREE.SphereGeometry(.1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), chrome, sx, .21, 0, g);   // domed top
+    mk(new THREE.CylinderGeometry(.105, .105, .04, 10), chrome, sx, .1, 0, g);                         // a chrome band
+    mk(new THREE.CylinderGeometry(.06, .095, .1, 10), black, sx, -.26, 0, g);                          // nozzle
+    const fin = mk(new THREE.BoxGeometry(.02, .14, .12), red, sx + Math.sign(sx) * .11, -.17, 0, g); fin.rotation.z = Math.sign(sx) * .3;
+    // the flame: a hot yellow core inside an orange plume, pointing down out of the nozzle
+    const f = new THREE.Group(); f.position.set(sx, -.31, 0); g.add(f);
+    const outer = mk(new THREE.ConeGeometry(.085, .75, 8).rotateX(Math.PI).translate(0, -.375, 0), new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: .85, depthWrite: false, blending: THREE.AdditiveBlending }), 0, 0, 0, f);
+    mk(new THREE.ConeGeometry(.05, .42, 8).rotateX(Math.PI).translate(0, -.21, 0), new THREE.MeshBasicMaterial({ color: 0xfff2a0, depthWrite: false, blending: THREE.AdditiveBlending, transparent: true }), 0, 0, 0, f);
+    flames.push(f);
+  }
+  // straps over the shoulders
+  for (const sx of [-.09, .09]) mk(new THREE.BoxGeometry(.04, .03, .32), black, sx, .14, .16, g).rotation.x = .5;
+  return { g, flames };
+}
+function stepJet(dt, e, sp) {
+  if (!e || !e.jet) return;
+  const on = JET();
+  e.jet.g.visible = on;
+  if (!on) return;
+  const spd = Math.hypot(vel.x, vel.z), thrust = sp * (.55 + Math.min(1, spd / 22) * .5 + Math.max(0, vel.y) / 13 * .5);
+  e.jet.flames.forEach((f, i) => {
+    f.visible = thrust > .05;
+    f.scale.set(1 + Math.sin(clock * 37 + i) * .12, Math.max(.01, thrust * (1 + Math.sin(clock * 53 + i * 2) * .18)), 1 + Math.sin(clock * 41 + i) * .12);
+  });
+  // a trail of smoke puffs behind the nozzles
+  if (thrust > .3 && state !== 'menu' && Math.random() < dt * 30) {
+    let p = jetSmoke.find(q => q.life <= 0);
+    if (!p && jetSmoke.length < 40) { p = { m: mk(new THREE.IcosahedronGeometry(.22, 0), flat(0xeeeeee, { transparent: true, opacity: .5, depthWrite: false })), life: 0 }; jetSmoke.push(p); }
+    if (p) { e.jet.flames[Math.random() < .5 ? 0 : 1].getWorldPosition(p.m.position); p.m.position.y -= 1.6 * thrust; p.life = 1; p.m.visible = true; p.m.scale.setScalar(.6); }
+  }
+  for (const p of jetSmoke) if (p.life > 0) {
+    p.life -= dt * 1.4; p.m.position.y += dt * .6; p.m.scale.multiplyScalar(1 + dt * .9); p.m.material.opacity = .45 * Math.max(0, p.life);
+    if (p.life <= 0) p.m.visible = false;
+  }
+}
+function pickDrone(key) {
+  drone = DRONES[key] ? key : 'quad';
+  store.set('drone', drone);
+  document.querySelectorAll('.drone').forEach(b => b.setAttribute('aria-checked', b.dataset.d === drone));
+  $('droneNote').textContent = DRONES[drone];
+}
+document.querySelectorAll('.drone').forEach(b => b.addEventListener('click', () => pickDrone(b.dataset.d)));
+pickDrone(drone);
 function choose(key) {
   if (!models[key]) key = models.classic ? 'classic' : Object.keys(models)[0];
   if (!key) return;
@@ -1464,6 +1530,7 @@ if (SNOW || ISLE) $('tips').innerHTML = (SNOW ? ['🎯|Hit dead centre in a row 
 // fold the quadcopter into a backpack: s = 0 flying, 1 stowed
 function pose(e, s) {
   if (!e || !e.copter) return;
+  if (JET()) { e.copter.visible = false; if (e.pack) e.pack.scale.setScalar(0); return; }
   // first half: the arms fold in and the copter swings over the open pack; second half: it drops in and the lid shuts
   const a = smooth(0, .5, s), b = smooth(.5, .88, s), k = 1 - .62 * a, ks = 1 - .3 * a;
   for (const p of e.parts) { p.o.position.x = p.x * k; p.o.position.z = p.z * k; p.o.scale.copy(p.sc).multiplyScalar(ks); }
@@ -3080,13 +3147,17 @@ function groundStep(h, inp) {
     if (pos.y >= flightFloor(pos.x, pos.z)) { mode = 'fly'; updateModeUi(); }
   }
 }
+let throttle0 = 0;
 function flyStep(h, inp) {
-  heading += inp.turn * 1.8 * h;
+  const J = JET() && state === 'play';   // the jet pack: more push and less drag (so it's faster and slides wide in a turn), turns a little slower
+  heading += inp.turn * (J ? 1.55 : 1.8) * h;
   F.set(Math.sin(heading), 0, Math.cos(heading));
   R.set(-Math.cos(heading), 0, Math.sin(heading));
-  vel.x += F.x * inp.fwd * 26 * h; vel.z += F.z * inp.fwd * 26 * h;
-  const drag = Math.exp(-1.6 * h); vel.x *= drag; vel.z *= drag;
-  vel.y += (inp.lift * 11 - vel.y) * Math.min(1, 4 * h);
+  vel.x += F.x * inp.fwd * (J ? 31 : 26) * h; vel.z += F.z * inp.fwd * (J ? 31 : 26) * h;
+  const drag = Math.exp(-(J ? 1.35 : 1.6) * h); vel.x *= drag; vel.z *= drag;
+  vel.y += (inp.lift * (J ? 13 : 11) - vel.y) * Math.min(1, 4 * h);
+  if (J && inp.fwd > .5 && throttle0 <= .5) { boom(.12); tone(160, 60, .45, 'sawtooth', .06); }   // whoosh as the rockets open up
+  throttle0 = inp.fwd;
   pos.addScaledVector(vel, h);
   const floor = flightFloor(pos.x, pos.z);
   if (pos.y < floor) { pos.y += (floor - pos.y) * Math.min(1, 10 * h); vel.y = Math.max(0, vel.y); }
@@ -3184,6 +3255,7 @@ function frame(now) {
   tilt.rotation.set(pitch, 0, roll + Math.sin(gait) * .07 * stride);
   tilt.position.y *= Math.exp(-8 * dt);
   for (const p of props) p.o.rotation.y += p.dir * 45 * dt * sp;
+  stepJet(dt, e, sp);
   flapT = Math.max(0, flapT - dt);
   for (const w of wings) w.o.rotation.z = onFoot() ? -w.s * (flapT > 0 ? .5 * Math.abs(Math.sin(clock * 24)) : 0) : -w.s * (.15 + .35 * Math.sin(clock * 14));
   if (e) {
@@ -3203,7 +3275,10 @@ function frame(now) {
   blob.scale.setScalar(clamp(3.2 - agl * .03, 1.2, 3.2) * (1 - .55 * st) * (room ? ROOM_SCALE : 1));
   shadowMat.opacity = clamp(.45 - agl * .005, .15, .45) * (1 - (onFoot() ? swimK(pos.x, pos.z) : 0));
   if (humGain) humGain.gain.value = (state === 'play' ? .02 + Math.hypot(vel.x, vel.z) * .002 : .012) * sp;
-  if (hum) hum.frequency.value = 80 + Math.hypot(vel.x, vel.z) * 3 + Math.abs(vel.y) * 2;
+  if (hum) {   // rotors hum; rockets roar lower and rougher
+    if (JET()) { if (hum.type !== 'square') hum.type = 'square'; hum.frequency.value = 48 + Math.hypot(vel.x, vel.z) * 2.2 + Math.abs(vel.y) * 1.5 + Math.random() * 6; }
+    else { if (hum.type !== 'sawtooth') hum.type = 'sawtooth'; hum.frequency.value = 80 + Math.hypot(vel.x, vel.z) * 3 + Math.abs(vel.y) * 2; }
+  }
 
   for (let i = bits.length - 1; i >= 0; i--) {
     const b = bits[i]; b.life -= dt; b.v.y -= 22 * dt;
@@ -3279,7 +3354,7 @@ function frame(now) {
     $('windArrow').setAttribute('transform', `rotate(${deg.toFixed(1)} 20 20)`);
     $('windTxt').textContent = windNow < .8 ? 'Calm' : `Wind ${Math.round(windNow)} m/s`;
     const inB = buildingAt(pos.x, pos.z);
-    $('alt').textContent = mode === 'fly' ? `Height ${Math.round(agl)} m` : mode === 'land' ? 'Landing…' : mode === 'stow' ? 'Packing up the copter' : mode === 'unstow' ? 'Rotors up!' : mode === 'lift' ? 'Taking off' : room ? room.label : inB ? (inB.name === 'Home' ? 'Home sweet home' : 'In the ' + inB.name.toLowerCase()) : 'On foot';
+    $('alt').textContent = mode === 'fly' ? `Height ${Math.round(agl)} m` : mode === 'land' ? 'Landing…' : mode === 'stow' ? (JET() ? 'Rockets off' : 'Packing up the copter') : mode === 'unstow' ? (JET() ? 'Ignition!' : 'Rotors up!') : mode === 'lift' ? 'Taking off' : room ? room.label : inB ? (inB.name === 'Home' ? 'Home sweet home' : 'In the ' + inB.name.toLowerCase()) : 'On foot';
   }
   renderer.render(scene, camera);
 }

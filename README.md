@@ -36,6 +36,8 @@ On a phone or tablet, use the on-screen stick and the climb, descend and EGG but
 
 Land and the copter packs away: the arms fold in, a canvas backpack's lid flips open, the copter drops inside and the lid shuts. Taking off runs it in reverse. Cluck, Midnight and Rusty all wear the pack, a small one lying flat on the back.
 
+Pick a **Ride** on the menu: the quadcopter, or a **jet pack**, twin red rocket tanks strapped to the chicken's back with flames that grow as you speed up and a smoke trail. The jet pack is the fastest ride but slides wide in the turns, and it roars. Link straight to it with `?drone=jet`.
+
 ## Recording a video
 
 Turn on **Clean screen** to record gameplay without the HUD: open the pause menu and tap **Clean screen**, press **H** on a keyboard, or open the game with `?rec` on the end of the link (https://cluck-drop.vercel.app/?rec). It hides the score, wave counter, radar, wind, height and hints. On a phone the touch controls turn invisible but still work where they always are. The pause button stays as a faint ghost so you can turn clean screen off again. On iPhone, start the screen recording from Control Centre, then tap the game to play.
