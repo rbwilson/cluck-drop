@@ -24,6 +24,8 @@ import sys
 
 import numpy as np
 
+import n64mesh
+
 try:
     import pyfqmr
 except ImportError:
@@ -39,7 +41,7 @@ SUN_DIR /= np.linalg.norm(SUN_DIR)
 TILE = 50.0           # chunk size in metres
 UNITS = 16.0          # positions are stored as int16 sixteenths of a metre
 TEX_REPEAT = 8.0      # the grass texture repeats every 8 m, as in the web game
-TEX_BITS = 8          # texture coordinates are stored with 8 fractional bits
+TEX_PX = 32           # the N64 grass texture is 32 texels across
 
 
 def light(albedo, normal):
@@ -116,18 +118,22 @@ def terrain_tile(x0, step, hgt, lit, tx0, tz0, ratio):
 
 
 def pack_terrain(v, t, c, tx0, tz0):
-    out = bytearray()
-    out += struct.pack(">HH", len(v), len(t) * 3)
-    for p, col in zip(v, to_u8(c)):
-        # One texture repeat every TEX_REPEAT metres, counted from the tile corner.
-        s = (p[0] - tx0) / TEX_REPEAT * (1 << TEX_BITS)
-        u = (p[2] - tz0) / TEX_REPEAT * (1 << TEX_BITS)
-        out += struct.pack(">hhhhhhBBBB", int(round(p[0] * UNITS)), int(round(p[1] * UNITS)),
-                           int(round(p[2] * UNITS)), 0, int(round(s)), int(round(u)),
-                           col[0], col[1], col[2], 255)
-    for tri in t:
-        out += struct.pack(">HHH", *tri)
-    return out
+    """Terrain for Tiny3D: grass texture coordinates counted from the chunk
+    corner (Tiny3D wants 10.5 fixed-point texels), baked colours."""
+    pos = np.round(v * UNITS).astype(np.int64)
+    uv = np.round(np.stack([(v[:, 0] - tx0), (v[:, 2] - tz0)], 1) / TEX_REPEAT * TEX_PX * 32).astype(np.int64)
+    col = np.concatenate([to_u8(c), np.full((len(v), 1), 255, np.uint8)], 1)
+    return n64mesh.pack(pos, col, t, uv=uv, cell=8 * UNITS)
+
+
+def pack_objects(pos, col):
+    """Scenery for Tiny3D: welded so shared corners are transformed once."""
+    if not len(pos):
+        return n64mesh.pack(np.zeros((0, 3)), np.zeros((0, 4)), np.zeros((0, 3)))
+    q = np.round(pos * UNITS).astype(np.int64)
+    c = np.concatenate([to_u8(col), np.full((len(pos), 1), 255, np.uint8)], 1)
+    wp, wc, _, _, tris = n64mesh.weld(q, c)
+    return n64mesh.pack(wp, wc, tris, cell=4 * UNITS)
 
 
 def simplify_scenery(pos, col, ratio):
@@ -159,18 +165,6 @@ def simplify_scenery(pos, col, ratio):
         near[a:a + 512] = d.argmin(1)
     newc = np.repeat(occ[near][:, None, :], 3, axis=1)
     return newp.reshape(-1, 3), newc.reshape(-1, 3)
-
-
-def pack_objects(blob, pos, col):
-    """Append scenery: a vertex count, padding to a 4-byte boundary, the vertices."""
-    out = blob
-    out += struct.pack(">H", len(pos))
-    while len(out) % 4:
-        out.append(0)
-    for p, c in zip(pos, to_u8(col)):
-        out += struct.pack(">hhhhBBBB", int(round(p[0] * UNITS)), int(round(p[1] * UNITS)),
-                           int(round(p[2] * UNITS)), 0, c[0], c[1], c[2], 255)
-    return out
 
 
 def main(src, dst, ratio=0.35, scenery_ratio=0.7):
@@ -219,7 +213,7 @@ def main(src, dst, ratio=0.35, scenery_ratio=0.7):
             for lod, (tr, sr) in enumerate(((ratio, scenery_ratio), (ratio * 0.3, scenery_ratio * 0.25))):
                 ter = terrain_tile(x0, step, hgt, lit, tx0, tz0, tr)
                 if ter is None:
-                    blob += struct.pack(">HH", 0, 0)
+                    blob += n64mesh.pack(np.zeros((0, 3)), np.zeros((0, 4)), np.zeros((0, 3)))
                 else:
                     v, t, c = ter
                     ter_y = (v[:, 1].min(), v[:, 1].max())
@@ -227,9 +221,7 @@ def main(src, dst, ratio=0.35, scenery_ratio=0.7):
                     blob += pack_terrain(v, t, c, tx0, tz0)
                 lp, lc = simplify_scenery(sp, sc, sr)
                 totals[lod * 2 + 1] += len(lp) // 3
-                pack_objects(blob, lp, lc)
-                while len(blob) % 8:
-                    blob.append(0)
+                blob += pack_objects(lp, lc)
             # Bounds for culling: the chunk's footprint and height range.
             y0 = min([ter_y[0]] + ([sp[:, 1].min()] if len(sp) else [])) if ter_y else 0.0
             y1 = max([ter_y[1]] + ([sp[:, 1].max()] if len(sp) else [])) if ter_y else 0.0
@@ -239,7 +231,7 @@ def main(src, dst, ratio=0.35, scenery_ratio=0.7):
     lake = level.get("lake", [-70.0, 45.0, 54.0, -3.0])
     horizon = level["horizon"]
     fog = level["fog"]
-    head = bytearray(b"CDW2")
+    head = bytearray(b"CDW3")
     head += struct.pack(">ffffI", x0, step, extent, TILE, n)
     head += struct.pack(">ffff", *lake)
     head += struct.pack(">fff", *horizon)
