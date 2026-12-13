@@ -14,7 +14,7 @@
 
 // World size: the field runs from -WORLD to +WORLD on X and Z.
 #define WORLD 60.0f
-#define GRID 24
+#define GRID 16
 #define NUM_TARGETS 8
 
 static const float SKY[4] = {0.55f, 0.78f, 0.96f, 1.0f};
@@ -40,6 +40,10 @@ static float prop_angle;
 
 // Camera state
 static float cx, cy, cz;
+
+// Title screen: until Start is pressed the copter flies itself.
+static bool attract = true;
+static float clock_s;
 
 static float ground_height(float x, float z)
 {
@@ -88,6 +92,32 @@ static void build_ground(void)
         }
     }
     glEnd();
+
+    // A skirt from the edge of the field out into the fog, so the world
+    // never visibly ends.
+    const float far = WORLD * 4.0f;
+    glBegin(GL_TRIANGLES);
+    for (int side = 0; side < 4; side++) {
+        for (int k = 0; k < GRID; k++) {
+            float a0 = -WORLD + k * step, a1 = a0 + step;
+            float ex0, ez0, ex1, ez1;   // edge points
+            switch (side) {
+            case 0: ex0 = a0; ez0 = -WORLD; ex1 = a1; ez1 = -WORLD; break;
+            case 1: ex0 = WORLD; ez0 = a0; ex1 = WORLD; ez1 = a1; break;
+            case 2: ex0 = a1; ez0 = WORLD; ex1 = a0; ez1 = WORLD; break;
+            default: ex0 = -WORLD; ez0 = a1; ex1 = -WORLD; ez1 = a0; break;
+            }
+            float s0 = far / WORLD, s1 = far / WORLD;
+            glColor3f(0.30f, 0.72f, 0.22f);
+            glVertex3f(ex0, ground_height(ex0, ez0), ez0);
+            glVertex3f(ex1, ground_height(ex1, ez1), ez1);
+            glVertex3f(ex1 * s1, -1.0f, ez1 * s1);
+            glVertex3f(ex0, ground_height(ex0, ez0), ez0);
+            glVertex3f(ex1 * s1, -1.0f, ez1 * s1);
+            glVertex3f(ex0 * s0, -1.0f, ez0 * s0);
+        }
+    }
+    glEnd();
 }
 
 static void disc(float x, float y, float z, float radius, int segs)
@@ -127,7 +157,7 @@ static void build_targets(void)
 
         for (int r = 0; r < 4; r++) {
             glColor3f(rings[r][1], rings[r][2], rings[r][3]);
-            disc(x, y + 0.02f + r * 0.02f, z, rings[r][0], 16);
+            disc(x, y + 0.08f + r * 0.08f, z, rings[r][0], 16);
         }
     }
 }
@@ -146,7 +176,7 @@ static void build_world(void)
 static void setup_gl(void)
 {
     float aspect = (float)display_get_width() / (float)display_get_height();
-    float near = 0.5f, far = 140.0f;
+    float near = 1.0f, far = 200.0f;
 
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
@@ -154,8 +184,8 @@ static void setup_gl(void)
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 
-    static const GLfloat ambient[] = {0.45f, 0.45f, 0.45f, 1.0f};
-    static const GLfloat sun[] = {0.75f, 0.72f, 0.65f, 1.0f};
+    static const GLfloat ambient[] = {0.62f, 0.62f, 0.62f, 1.0f};
+    static const GLfloat sun[] = {0.62f, 0.60f, 0.54f, 1.0f};
     glLightModelfv(GL_LIGHT_MODEL_AMBIENT, ambient);
     glEnable(GL_LIGHT0);
     glLightfv(GL_LIGHT0, GL_DIFFUSE, sun);
@@ -179,20 +209,37 @@ static void reset_player(void)
     px = -6.0f; pz = -14.0f;
     py = ground_height(px, pz) + 9.0f;
     speed = vspeed = turn_rate = 0.0f;
-    cx = px - sinf(heading) * 9.0f;
-    cz = pz - cosf(heading) * 9.0f;
-    cy = py + 4.0f;
+    cx = px - sinf(heading) * 7.0f;
+    cz = pz - cosf(heading) * 7.0f;
+    cy = py + 2.8f;
 }
 
 static void update(float dt, joypad_inputs_t in)
 {
-    // Stick with a small dead zone, scaled to -1..1.
-    float sx = in.stick_x / 80.0f, sy = in.stick_y / 80.0f;
-    if (fabsf(sx) < 0.12f) sx = 0;
-    if (fabsf(sy) < 0.12f) sy = 0;
-    sx = clampf(sx, -1, 1);
-    sy = clampf(sy, -1, 1);
-    float climb = (in.btn.c_up ? 1.0f : 0.0f) - (in.btn.c_down ? 1.0f : 0.0f);
+    float sx, sy, climb;
+    if (attract) {
+        // Autopilot: circle the field about 30 m out, weaving a little,
+        // holding about 8 m above the ground.
+        float radius = 30.0f + 8.0f * sinf(clock_s * 0.25f);
+        float out = atan2f(px, pz);                     // heading pointing away from the centre
+        float dist = sqrtf(px * px + pz * pz);
+        float want_heading = out + (float)M_PI * 0.5f   // tangent, flying anticlockwise...
+                           + clampf((dist - radius) * 0.04f, -0.6f, 0.6f);  // ...pulled onto the circle
+        float diff = remainderf(want_heading - heading, 2.0f * (float)M_PI);
+        sx = clampf(-diff * 1.5f, -1, 1);
+        sy = 0.7f;
+        float want = ground_height(px, pz) + 8.0f;
+        climb = clampf((want - py) * 0.4f, -1, 1);
+    } else {
+        // Stick with a small dead zone, scaled to -1..1.
+        sx = in.stick_x / 80.0f;
+        sy = in.stick_y / 80.0f;
+        if (fabsf(sx) < 0.12f) sx = 0;
+        if (fabsf(sy) < 0.12f) sy = 0;
+        sx = clampf(sx, -1, 1);
+        sy = clampf(sy, -1, 1);
+        climb = (in.btn.c_up ? 1.0f : 0.0f) - (in.btn.c_down ? 1.0f : 0.0f);
+    }
 
     speed = approach(speed, sy * 14.0f, 2.5f, dt);
     turn_rate = approach(turn_rate, -sx * 1.8f, 6.0f, dt);
@@ -212,9 +259,9 @@ static void update(float dt, joypad_inputs_t in)
     prop_angle += dt * (22.0f + fabsf(speed) * 0.8f + vspeed * 1.5f);
 
     // Chase camera: behind and above, smoothed.
-    float tx = px - sinf(heading) * 9.0f;
-    float tz = pz - cosf(heading) * 9.0f;
-    float ty = py + 4.0f;
+    float tx = px - sinf(heading) * 7.0f;
+    float tz = pz - cosf(heading) * 7.0f;
+    float ty = py + 2.8f;
     cx = approach(cx, tx, 4.0f, dt);
     cy = approach(cy, ty, 4.0f, dt);
     cz = approach(cz, tz, 4.0f, dt);
@@ -295,7 +342,7 @@ static void render(float fps)
 
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
-    look_at(cx, cy, cz, px, py + 0.8f, pz);
+    look_at(cx, cy, cz, px, py + 0.5f, pz);
 
     static const GLfloat sun_dir[] = {0.4f, 1.0f, 0.3f, 0.0f};
     glLightfv(GL_LIGHT0, GL_POSITION, sun_dir);
@@ -306,8 +353,15 @@ static void render(float fps)
 
     gl_context_end();
 
-    rdpq_text_printf(NULL, FONT_HUD, 12, 20, "CLUCK DROP  N64 demo");
-    rdpq_text_printf(NULL, FONT_HUD, 12, 228, "Height %dm", (int)(py - ground_height(px, pz)));
+    if (attract) {
+        rdpq_text_printf(NULL, FONT_HUD, 124, 60, "CLUCK DROP");
+        rdpq_text_printf(NULL, FONT_HUD, 108, 74, "egg bombs away");
+        if (((int)(clock_s * 2.0f)) & 1)
+            rdpq_text_printf(NULL, FONT_HUD, 116, 190, "PRESS START");
+    } else {
+        rdpq_text_printf(NULL, FONT_HUD, 12, 20, "CLUCK DROP  N64 demo");
+        rdpq_text_printf(NULL, FONT_HUD, 12, 228, "Height %dm", (int)(py - ground_height(px, pz)));
+    }
     rdpq_text_printf(NULL, FONT_HUD, 250, 228, "%2d fps", (int)(fps + 0.5f));
 
     rdpq_detach_show();
@@ -349,7 +403,11 @@ int main(void)
 
         joypad_poll();
         joypad_inputs_t in = joypad_get_inputs(JOYPAD_PORT_1);
-        if (joypad_get_buttons_pressed(JOYPAD_PORT_1).start) reset_player();
+        clock_s += dt;
+        if (joypad_get_buttons_pressed(JOYPAD_PORT_1).start) {
+            if (attract) attract = false;   // take over mid-flight
+            else reset_player();
+        }
 
         update(dt, in);
         render(fps);

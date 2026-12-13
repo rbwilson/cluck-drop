@@ -17,7 +17,7 @@ all: cluckdrop.z64
 assets/cluck.glb: ../chicken_copter.glb tools/bake_model.py
 	@mkdir -p $(dir $@)
 	@echo "    [BAKE] $@"
-	@python3 tools/bake_model.py $< $@ > /dev/null
+	@python3 tools/bake_model.py --reduce 0.4 $< $@ > /dev/null
 
 filesystem/%.model64: assets/%.glb
 	@mkdir -p $(dir $@)

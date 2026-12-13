@@ -10,7 +10,12 @@ made of flat-coloured parts would come out white on the N64. This script:
 - keeps each propeller (the nodes named Prop.0 to Prop.3 and their children)
   as its own node, centred on its hub, so the game can spin it.
 
-Usage: bake_model.py input.glb output.glb
+With --reduce RATIO (0 to 1), each part's vertices are welded (smooth
+normals, far fewer vertices) and parts of more than 24 triangles are
+simplified to about RATIO of their triangles. The N64 draws a few thousand
+vertices a frame at most, so the web models need this.
+
+Usage: bake_model.py [--reduce RATIO] input.glb output.glb
 """
 import io
 import json
@@ -20,6 +25,11 @@ import sys
 
 import numpy as np
 from PIL import Image
+
+try:
+    import pyfqmr
+except ImportError:  # only needed for --reduce below 1
+    pyfqmr = None
 
 COMPONENT = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16,
              5125: np.uint32, 5126: np.float32}
@@ -94,7 +104,32 @@ def material_colour(gltf, binary, mat_index, cache):
     return cache[mat_index]
 
 
-def bake(src, dst):
+def weld_and_reduce(pos, idx, ratio):
+    """Merge duplicate vertices, optionally simplify, return smooth normals."""
+    key = np.round(pos / 1e-4).astype(np.int64)
+    _, first, inverse = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    pos = pos[first]
+    tri = inverse.reshape(-1)[idx].reshape(-1, 3)
+    tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])]
+    if ratio < 1.0 and len(tri) > 24:
+        if pyfqmr is None:
+            sys.exit("--reduce needs pyfqmr: pip install pyfqmr")
+        simp = pyfqmr.Simplify()
+        simp.setMesh(pos, tri)
+        simp.simplify_mesh(target_count=max(12, int(len(tri) * ratio)), aggressiveness=5,
+                           preserve_border=True, verbose=False)
+        pos, tri, _ = simp.getMesh()
+        pos = np.asarray(pos, dtype=np.float64)
+        tri = np.asarray(tri, dtype=np.int64)
+    nrm = np.zeros_like(pos)
+    face = np.cross(pos[tri[:, 1]] - pos[tri[:, 0]], pos[tri[:, 2]] - pos[tri[:, 0]])
+    for k in range(3):
+        np.add.at(nrm, tri[:, k], face)
+    nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9)
+    return pos, nrm, tri.reshape(-1)
+
+
+def bake(src, dst, reduce=None):
     gltf, binary = read_glb(src)
     nodes = gltf["nodes"]
     parent = {}
@@ -144,6 +179,8 @@ def bake(src, dst):
                 idx = np.arange(len(pos))
             if np.linalg.det(m[:3, :3]) < 0:  # mirrored part: keep triangles facing out
                 idx = idx.reshape(-1, 3)[:, ::-1].reshape(-1)
+            if reduce is not None:
+                pos, nrm, idx = weld_and_reduce(pos, idx, reduce)
             col = np.tile(material_colour(gltf, binary, prim.get("material"), colours), (len(pos), 1))
             g["pos"].append(pos)
             g["nrm"].append(nrm)
@@ -210,6 +247,11 @@ def bake(src, dst):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    args = sys.argv[1:]
+    ratio = None
+    if len(args) == 4 and args[0] == "--reduce":
+        ratio = float(args[1])
+        args = args[2:]
+    if len(args) != 2:
         sys.exit(__doc__)
-    bake(sys.argv[1], sys.argv[2])
+    bake(args[0], args[1], ratio)
