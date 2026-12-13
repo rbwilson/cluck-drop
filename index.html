@@ -1527,14 +1527,14 @@ function buildPlane(parent, cx) {
 const BAL_COLS = [0xff4757, 0xffc312, 0x1e90ff, 0x2ed573, 0xff6bcb, 0xff8c1a, 0x9b59ff, 0x18dcff, 0xffe14d];
 function buildBalloons(parent, cx) {
   const g = new THREE.Group(); g.position.set(cx, .5, -.08); parent.add(g); g.visible = false;
-  const ball = new THREE.SphereGeometry(.3, 14, 10); ball.scale(1, 1.18, 1);
-  const knot = new THREE.ConeGeometry(.05, .08, 6), shine = new THREE.SphereGeometry(.06, 6, 4), white = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .75 });
+  const ball = new THREE.SphereGeometry(.3, 28, 20); ball.scale(1, 1.18, 1);   // smooth and round, unlike the low-poly world
+  const knot = new THREE.ConeGeometry(.05, .08, 6), shine = new THREE.SphereGeometry(.06, 12, 8), white = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .75 });
   const spots = [[0, 1.72, 0]];   // a bouquet: one on top, a ring of five, and three tucked in lower down
   for (let k = 0; k < 5; k++) spots.push([Math.cos(k * 1.257) * .5, 1.42 + (k % 2) * .08, Math.sin(k * 1.257) * .5]);
   for (let k = 0; k < 3; k++) spots.push([Math.cos(k * 2.09 + .6) * .28, 1.12, Math.sin(k * 2.09 + .6) * .28]);
   const balls = spots.map(([x, y, z], i) => {
     const b = new THREE.Group(); b.position.set(x, y, z); g.add(b);
-    const m = flat(BAL_COLS[i % BAL_COLS.length], { shininess: 80, specular: 0xffffff });
+    const m = flat(BAL_COLS[i % BAL_COLS.length], { flatShading: false, shininess: 60, specular: 0x666666 });
     mk(ball, m, 0, 0, 0, b);
     mk(knot, m, 0, -.37, 0, b).rotation.x = Math.PI;
     mk(shine, white, -.12, .14, .22, b);
